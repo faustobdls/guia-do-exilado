@@ -36,6 +36,7 @@ const liveWindow = require('../windowing/live-window.cjs');
 
 // --- slot: anoints ---
 const anointsIpc = require('../anoints/anoints-ipc.cjs');
+const tradeAuth = require('../trade/trade-auth.cjs');
 
 function exportsDir() {
   return path.join(app.getPath('documents'), 'Guia do Exilado');
@@ -114,6 +115,7 @@ function registerAppIpc() {
       }
     }
     obsMirror.syncObsServer(prev);
+    if ((prev?.price?.keepSignedIn === true) !== (shared.config?.price?.keepSignedIn === true)) void tradeAuth.applySessionPolicy();
     if (prev?.ui?.appScale !== shared.config?.ui?.appScale && shared.mainWin && !shared.mainWin.isDestroyed()) shared.mainWin.webContents.setZoomFactor(appZoom());
     hudWindow.applyHudLock();
     shared.lastEnvKey = '';
