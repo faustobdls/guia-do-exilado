@@ -1,4 +1,5 @@
 # Checks every push and pull request: IPC bridge, translations, security tests, the Angular build and all tests.
+# The tests use the copies in scripts/fixtures (trade lists, item texts), so they run the same on a clean machine.
 name: CI
 
 on:
@@ -29,8 +30,4 @@ jobs:
       - run: npm run check:i18n
       - run: npm run test:security
       - run: npm run build
-      # Some older tests need data the app saves on a player's computer (price-data, a PoB install) and fail
-      # on a clean machine; this step reports them without blocking until they get fixtures.
-      - name: All tests
-        run: npm test
-        continue-on-error: true
+      - run: npm test
