@@ -2,6 +2,8 @@
 // The app never sees the password; the session cookie only goes to the official trade site and is DPAPI-encrypted on disk.
 // By default it is a session cookie (gone when the app closes); "keep me signed in" saves it for a few days, with a hard cap.
 const { app, BrowserWindow, session, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
@@ -24,7 +26,27 @@ let state = { loggedIn: false, account: '', checkedAt: 0 };
 // Set when the trade site refused the cookie; cleared only when the site confirms the login again.
 let expired = false;
 
+// Older versions kept the session for 90 days, at first without encryption: SQLite keeps old copies in free pages
+// even after the cookie is rewritten. Once, before the partition opens, the cookie file is deleted (sign in again once).
+const PURGE_VERSION = 1;
+function purgeOldCookieFile() {
+  if ((Number(readMeta().purged) || 0) >= PURGE_VERSION) return;
+  const root = path.join(app.getPath('userData'), 'Partitions', PARTITION.replace(/^persist:/, ''));
+  for (const dir of [path.join(root, 'Network'), root]) {
+    for (const name of ['Cookies', 'Cookies-journal', 'Cookies-wal', 'Cookies-shm']) {
+      try {
+        fs.rmSync(path.join(dir, name), { force: true });
+      } catch (err) {
+        dlog('trade login: arquivo antigo de cookies não apagado', { code: err.code });
+      }
+    }
+  }
+  writeMeta({ purged: PURGE_VERSION });
+  dlog('trade login: cookies antigos apagados (entre de novo uma vez)');
+}
+
 function authSession() {
+  if (!configured) purgeOldCookieFile();
   const ses = session.fromPartition(PARTITION);
   if (!configured) {
     configured = true;
@@ -59,9 +81,13 @@ function meta() {
   metaStore ??= new JsonStore(app.getPath('userData'), 'trade-session');
   return metaStore;
 }
-const readLoginAt = () => Number(meta().read()?.loginAt) || 0;
+const readMeta = () => meta().read() || {};
+function writeMeta(patch) {
+  meta().write({ ...readMeta(), ...patch });
+}
+const readLoginAt = () => Number(readMeta().loginAt) || 0;
 function writeLoginAt(loginAt) {
-  meta().write({ loginAt });
+  writeMeta({ loginAt });
 }
 
 const keepSignedIn = () => shared.config?.price?.keepSignedIn === true;

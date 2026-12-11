@@ -3,6 +3,7 @@
   "version": "0.8.4",
   "scripts": {
     "ng": "ng",
+    "test": "node scripts/run-tests.mjs",
     "content": "node dataParser/build-content.mjs",
     "build": "npm run content && ng build",
     "check:i18n": "node scripts/check-i18n.mjs",

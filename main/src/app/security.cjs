@@ -41,6 +41,71 @@ function stripTestEnv(env) {
   return env;
 }
 
+// --- IPC senders ---------------------------------------------------------------------------------
+
+// Channels only the main window uses: sign-in to the trade site and folder pickers.
+const MAIN_WINDOW_ONLY = new Set(['trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports']);
+
+/**
+ * Whether an IPC message may be handled: it must come from the top frame of an app page
+ * (the same rule as navigation), and a few channels only from the main window.
+ */
+function isTrustedSender({ channel, frameUrl, isTopFrame, isMainWindow }, rules) {
+  if (!isTopFrame || !frameUrl) return false;
+  if (!isAllowedNavigation(frameUrl, rules)) return false;
+  if (MAIN_WINDOW_ONLY.has(channel) && !isMainWindow) return false;
+  return true;
+}
+
+// --- config written by the page ------------------------------------------------------------------
+
+const MAX_CONFIG_BYTES = 2 * 1024 * 1024;
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const LOG_FILE = /(^|[\\/])(latest)?client\.txt$/i;
+const OBS_KEY = /^[A-Za-z0-9_-]{16,128}$/;
+
+/**
+ * Checks the fields the main process acts on before a config from the page is saved.
+ * Returns the config to save (fields that fail fall back to the previous value), or null to refuse it.
+ */
+function sanitizeConfig(next, prev) {
+  if (!isObj(next)) return null;
+  let size = 0;
+  try {
+    size = JSON.stringify(next).length;
+  } catch {
+    return null;
+  }
+  if (size > MAX_CONFIG_BYTES) return null;
+  const out = { ...next };
+  const before = isObj(prev) ? prev : {};
+
+  // Log file: only a Client.txt (the picker and the auto-detection only find those).
+  if (out.log !== undefined) {
+    if (!isObj(out.log)) out.log = before.log;
+    else {
+      const file = out.log.file;
+      if (file !== null && file !== undefined && file !== '' && (typeof file !== 'string' || file.length > 1024 || !LOG_FILE.test(file))) {
+        out.log = { ...out.log, file: before.log?.file ?? null };
+      }
+    }
+  }
+
+  // OBS: the server only starts with a strong key.
+  if (isObj(out.obs) && out.obs.enabled === true && !OBS_KEY.test(String(out.obs.key || ''))) {
+    out.obs = { ...out.obs, enabled: false };
+  }
+
+  // Booleans the main process reads with === true stay real booleans.
+  if (isObj(out.price) && out.price.keepSignedIn !== undefined) out.price = { ...out.price, keepSignedIn: out.price.keepSignedIn === true };
+
+  // The PoB folder is a plain path (whether it may run is decided by PobTrust).
+  if (isObj(out.pob) && out.pob.pobPath !== undefined && (typeof out.pob.pobPath !== 'string' || out.pob.pobPath.length > 1024)) {
+    out.pob = { ...out.pob, pobPath: before.pob?.pobPath ?? '' };
+  }
+  return out;
+}
+
 // --- secrets in logs ----------------------------------------------------------------------------
 
 const SECRET_COOKIES = 'POESESSID|cf_clearance|__cf_bm|_cfuvid|PHPSESSID';
@@ -109,6 +174,9 @@ function sessionExpiry({ keep, loginAt, nowS }) {
 
 module.exports = {
   isAllowedNavigation,
+  isTrustedSender,
+  MAIN_WINDOW_ONLY,
+  sanitizeConfig,
   stripTestEnv,
   TEST_ENV,
   redactSecrets,

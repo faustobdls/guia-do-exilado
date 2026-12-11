@@ -3,19 +3,27 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import crypto from 'node:crypto';
 
 const require = createRequire(import.meta.url);
-const { isAllowedNavigation, stripTestEnv, redactSecrets, assertLiveSocketUrl, liveCookieHeader, sessionExpiry, KEEP_RENEW_S, KEEP_MAX_S } = require('../main/src/app/security.cjs');
+const { signRelease, verifyRelease } = require('../main/src/app/update-signature.cjs');
+const { PobTrust, READ_ONLY_METHODS } = require('../main/src/pob/pob-trust.cjs');
+const { isAllowedNavigation, isTrustedSender, sanitizeConfig, stripTestEnv, redactSecrets, assertLiveSocketUrl, liveCookieHeader, sessionExpiry, KEEP_RENEW_S, KEEP_MAX_S } = require('../main/src/app/security.cjs');
 
 let checked = 0;
 let errors = 0;
+let pending = Promise.resolve();
 const test = (name, fn) => {
   checked++;
-  try {
-    fn();
-  } catch (err) {
+  const fail = (err) => {
     errors++;
     console.error(`FALHOU: ${name}\n  ${err.message}`);
+  };
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') pending = pending.then(() => r.catch(fail));
+  } catch (err) {
+    fail(err);
   }
 };
 
@@ -122,5 +130,95 @@ test('on without a sign-in time: counts from now', () => {
   assert.equal(sessionExpiry({ keep: true, loginAt: 0, nowS: T }), T + KEEP_RENEW_S);
 });
 
+// --- IPC senders ---
+const page = 'gde://overlay/index.html#/hud';
+test('IPC: app pages are answered', () => {
+  assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: page, isTopFrame: true, isMainWindow: false }, rel), true);
+});
+test('IPC: sub-frames, other origins and missing frames are refused', () => {
+  assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: page, isTopFrame: false, isMainWindow: true }, rel), false);
+  assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: 'http://127.0.0.1:47631/', isTopFrame: true, isMainWindow: true }, rel), false);
+  assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: '', isTopFrame: true, isMainWindow: true }, rel), false);
+});
+test('IPC: trade sign-in and folder pickers only from the main window', () => {
+  for (const channel of ['trade:auth-login', 'trade:auth-logout', 'pob:pick-folder']) {
+    assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: false }, rel), false, channel);
+    assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: true }, rel), true, channel);
+  }
+});
+
+// --- config from the page ---
+test('config: anything but an object is refused', () => {
+  for (const v of [null, [], 'x', 1]) assert.equal(sanitizeConfig(v, {}), null);
+  assert.equal(sanitizeConfig({ junk: 'x'.repeat(3 * 1024 * 1024) }, {}), null);
+});
+test('config: log file must be a Client.txt', () => {
+  const prev = { log: { file: 'C:\\PoE2\\logs\\Client.txt' } };
+  assert.equal(sanitizeConfig({ log: { file: 'C:\\Users\\x\\AppData\\Roaming\\Guia do Exilado\\Partitions\\ggg-trade\\Network\\Cookies' } }, prev).log.file, prev.log.file);
+  assert.equal(sanitizeConfig({ log: { file: 'D:\\Steam\\Path of Exile 2\\logs\\LatestClient.txt' } }, prev).log.file, 'D:\\Steam\\Path of Exile 2\\logs\\LatestClient.txt');
+  assert.equal(sanitizeConfig({ log: { file: null } }, prev).log.file, null);
+});
+test('config: OBS needs a strong key', () => {
+  assert.equal(sanitizeConfig({ obs: { enabled: true, key: 'a' } }, {}).obs.enabled, false);
+  assert.equal(sanitizeConfig({ obs: { enabled: true, key: '0123456789abcdef0123456789abcdef' } }, {}).obs.enabled, true);
+});
+test('config: other sections pass untouched', () => {
+  const cfg = { hud: { enabled: true, scale: 1 }, price: { enabled: true, keepSignedIn: 'yes' } };
+  const out = sanitizeConfig(cfg, {});
+  assert.deepEqual(out.hud, cfg.hud);
+  assert.equal(out.price.keepSignedIn, false);
+});
+
+// --- PoB folders ---
+const memStore = (data = null) => ({ data, read() { return this.data; }, write(d) { this.data = d; return true; } });
+test('PoB: found folders are trusted, the page-sent one is not', () => {
+  const t = new PobTrust(memStore(), async () => false);
+  t.trustDiscovery({ selected: { path: 'C:\\PoB2', source: 'registry' }, candidates: [{ path: 'D:\\Evil', source: 'saved' }, { path: 'C:\\PoB2', source: 'registry' }] });
+  assert.equal(t.isTrusted('c:\\pob2'), true);
+  assert.equal(t.isTrusted('D:\\Evil'), false);
+});
+test('PoB: an unknown folder needs the player to confirm, once', async () => {
+  let asked = 0;
+  const store = memStore();
+  const no = new PobTrust(store, async () => (asked++, false));
+  assert.equal(await no.allow('D:\\Evil'), false);
+  const yes = new PobTrust(store, async () => (asked++, true));
+  const both = await Promise.all([yes.allow('E:\\PoB'), yes.allow('E:\\PoB')]);
+  assert.deepEqual(both, [true, true]);
+  assert.equal(await yes.allow('E:\\PoB'), true);
+  assert.equal(asked, 2);
+  assert.ok(new PobTrust(store, async () => false).isTrusted('E:\\PoB'), 'saved for the next start');
+});
+test('PoB: discovery and validation never boot Lua', () => {
+  for (const m of ['discover_pob', 'validate_pob']) assert.ok(READ_ONLY_METHODS.has(m));
+  for (const m of ['load_build', 'evaluate_item', 'trader_parse_url']) assert.ok(!READ_ONLY_METHODS.has(m));
+});
+
+// --- update signatures ---
+const pair = () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  return { pub: publicKey.export({ type: 'spki', format: 'pem' }), priv: privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+};
+const rel1 = { tag: 'v0.9.0', name: 'Guia-do-Exilado-0.9.0-instalador.exe', sha256: 'ab'.repeat(32) };
+test('update: the maintainer signature is accepted', () => {
+  const k = pair();
+  assert.equal(verifyRelease({ ...rel1, signature: signRelease(rel1, k.priv) }, k.pub), true);
+});
+test('update: another file, version or key is refused', () => {
+  const k = pair();
+  const signature = signRelease(rel1, k.priv);
+  assert.equal(verifyRelease({ ...rel1, sha256: 'cd'.repeat(32), signature }, k.pub), false);
+  assert.equal(verifyRelease({ ...rel1, tag: 'v0.8.0', signature }, k.pub), false);
+  assert.equal(verifyRelease({ ...rel1, name: 'Guia-do-Exilado-0.9.0-portatil.exe', signature }, k.pub), false);
+  assert.equal(verifyRelease({ ...rel1, signature }, pair().pub), false);
+  assert.equal(verifyRelease({ ...rel1, signature: 'lixo' }, k.pub), false);
+  assert.equal(verifyRelease({ ...rel1, signature: '' }, k.pub), false);
+});
+test('update: a non-Ed25519 key is refused', () => {
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'pem' });
+  assert.equal(verifyRelease({ ...rel1, signature: Buffer.alloc(64).toString('base64') }, rsa), false);
+});
+
+await pending;
 console.log(`${checked - errors}/${checked} testes de segurança ok`);
 if (errors) process.exit(1);

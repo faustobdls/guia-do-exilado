@@ -2,6 +2,8 @@
 // Anti-cheat: reads only Client.txt and the foreground window; no memory reads, injection or screen capture.
 // Keys and clipboard reads only come from ONE player action with PoE2 focused.
 const { app, protocol, globalShortcut } = require('electron');
+// First: every IPC channel registered after this only answers app pages.
+require('./app/ipc-guard.cjs').install();
 const path = require('node:path');
 const fs = require('node:fs');
 const { JsonStore } = require('./host-files/store.cjs');
