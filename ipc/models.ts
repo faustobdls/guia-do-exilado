@@ -241,6 +241,8 @@ export interface AppConfig {
   pob: PobConfig;
   macros: { items: ChatMacro[] };
   updates: { autoCheck: boolean };
+  /** Live badge: asks the creator's status server every 3 min (off = no request leaves the app). */
+  channel: { liveStatus: boolean };
   ui: { lang: UiLang; gameNames: GameNamesMode; /** Set by hand: automatic detection no longer changes it. */ gameNamesManual?: boolean; /** 1 = original; default 1.1. */ appScale?: number; };
   window: { escMenu: boolean; startMinimized: boolean; disableGpu?: boolean; gameTitle?: string; /** Saves every item read to debug-itens.log. */ debugItems?: boolean };
   obs?: { enabled: boolean; port: number; key: string };

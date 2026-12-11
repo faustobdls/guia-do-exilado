@@ -57,6 +57,7 @@ const DEFAULT_CONFIG: AppConfig = {
   },
   itemInfo: { enabled: true, omnikey: true },
   updates: { autoCheck: true },
+  channel: { liveStatus: true },
   ui: { lang: 'pt-BR', gameNames: 'en', appScale: APP_SCALE_DEFAULT },
   window: { escMenu: true, startMinimized: false, disableGpu: false },
   obs: { enabled: false, port: 47631, key: '' },

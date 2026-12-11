@@ -118,6 +118,7 @@ function registerAppIpc() {
       }
     }
     obsMirror.syncObsServer(prev);
+    if ((prev?.channel?.liveStatus !== false) !== (shared.config?.channel?.liveStatus !== false)) void shared.channel?.check();
     if ((prev?.price?.keepSignedIn === true) !== (shared.config?.price?.keepSignedIn === true)) void tradeAuth.applySessionPolicy();
     if (prev?.ui?.appScale !== shared.config?.ui?.appScale && shared.mainWin && !shared.mainWin.isDestroyed()) shared.mainWin.webContents.setZoomFactor(appZoom());
     hudWindow.applyHudLock();

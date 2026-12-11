@@ -98,6 +98,7 @@ function sanitizeConfig(next, prev) {
 
   // Booleans the main process reads with === true stay real booleans.
   if (isObj(out.price) && out.price.keepSignedIn !== undefined) out.price = { ...out.price, keepSignedIn: out.price.keepSignedIn === true };
+  if (isObj(out.channel) && out.channel.liveStatus !== undefined) out.channel = { ...out.channel, liveStatus: out.channel.liveStatus !== false };
 
   // The PoB folder is a plain path (whether it may run is decided by PobTrust).
   if (isObj(out.pob) && out.pob.pobPath !== undefined && (typeof out.pob.pobPath !== 'string' || out.pob.pobPath.length > 1024)) {

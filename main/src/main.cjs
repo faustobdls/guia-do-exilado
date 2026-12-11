@@ -209,7 +209,8 @@ app.whenReady().then(() => {
   };
   setTimeout(autoCheck, 8000);
   updateTimer = setInterval(autoCheck, 6 * 60 * 60 * 1000);
-  shared.channel = new ChannelWatcher((st) => overlays.send(shared.mainWin, 'channel:status', st), dlog, () => true);
+  // Settings → Community: off, the live badge asks nothing (read on every round, no restart needed).
+  shared.channel = new ChannelWatcher((st) => overlays.send(shared.mainWin, 'channel:status', st), dlog, () => shared.config?.channel?.liveStatus !== false);
   shared.channel.start();
   obsMirror.startObs();
   clipboardWatch.startClipboardWatch();

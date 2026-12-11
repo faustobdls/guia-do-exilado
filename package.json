@@ -61,6 +61,7 @@
     "test:compare-text": "node --no-warnings scripts/test-compare-text.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
     "test:security": "node --no-warnings scripts/test-security.mjs",
+    "test:channel": "node --no-warnings scripts/test-channel.mjs",
     "fixtures:trade": "node scripts/update-trade-fixture.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
