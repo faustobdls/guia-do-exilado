@@ -3,7 +3,7 @@ const path = require('node:path');
 const { app, ipcMain, clipboard, shell } = require('electron');
 const fs = require('node:fs');
 const shared = require('./shared.cjs');
-const { sanitizeConfig } = require('./security.cjs');
+const { sanitizeConfig, sessionDays } = require('./security.cjs');
 const { tr } = require('./lang.cjs');
 const { itemLogFile } = require('./item-log.cjs');
 const { applyZoom, hudSize, appZoom } = require('../windowing/zoom.cjs');
@@ -37,6 +37,7 @@ const liveWindow = require('../windowing/live-window.cjs');
 
 // --- slot: anoints ---
 const anointsIpc = require('../anoints/anoints-ipc.cjs');
+const tradeAuth = require('../trade/trade-auth.cjs');
 
 function exportsDir() {
   return path.join(app.getPath('documents'), 'Guia do Exilado');
@@ -117,6 +118,7 @@ function registerAppIpc() {
       }
     }
     obsMirror.syncObsServer(prev);
+    if (sessionDays(prev) !== sessionDays(shared.config)) void tradeAuth.applySessionDays(true);
     if (prev?.ui?.appScale !== shared.config?.ui?.appScale && shared.mainWin && !shared.mainWin.isDestroyed()) shared.mainWin.webContents.setZoomFactor(appZoom());
     hudWindow.applyHudLock();
     shared.lastEnvKey = '';
