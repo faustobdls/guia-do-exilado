@@ -58,7 +58,8 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const LOG_FILE = /(^|[\\/])(latest|kakao)?client\.txt$/i;
 const OBS_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 // A network path (\\server\share) makes Windows send the player's login hash to that server.
-const isNetworkPath = (p) => /^[\\/]{2}/.test(p);
+// Spaces first: the PoB code trims the path before using it.
+const isNetworkPath = (p) => /^\s*[\\/]{2}/.test(String(p ?? ''));
 
 // Fields the main process acts on: a bad one falls back to the previous value; null refuses the whole config.
 function sanitizeConfig(next, prev) {
@@ -147,6 +148,7 @@ module.exports = {
   isTrustedSender,
   MAIN_WINDOW_ONLY,
   sanitizeConfig,
+  isNetworkPath,
   stripTestEnv,
   TEST_ENV,
   redactSecrets,

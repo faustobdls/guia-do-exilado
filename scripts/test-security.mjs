@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { PobTrust, READ_ONLY_METHODS } = require('../main/src/pob/pob-trust.cjs');
-const { isAllowedNavigation, isTrustedSender, sanitizeConfig, stripTestEnv, redactSecrets, assertLiveSocketUrl, liveCookieHeader} = require('../main/src/app/security.cjs');
+const { isAllowedNavigation, isTrustedSender, sanitizeConfig, stripTestEnv, redactSecrets, assertLiveSocketUrl, liveCookieHeader } = require('../main/src/app/security.cjs');
 
 let checked = 0;
 let errors = 0;
@@ -147,6 +147,7 @@ test('config: OBS needs a strong key', () => {
 });
 test('config: PoB folder on a network share is refused', () => {
   assert.equal(sanitizeConfig({ pob: { pobPath: '\\\\evil\\PoB' } }, { pob: { pobPath: 'C:\\PoB' } }).pob.pobPath, 'C:\\PoB');
+  assert.equal(sanitizeConfig({ pob: { pobPath: ' \\\\evil\\PoB' } }, { pob: { pobPath: 'C:\\PoB' } }).pob.pobPath, 'C:\\PoB', 'leading space');
   assert.equal(sanitizeConfig({ pob: { pobPath: 'D:\\PoB2' } }, {}).pob.pobPath, 'D:\\PoB2');
 });
 test('config: other sections pass untouched', () => {
