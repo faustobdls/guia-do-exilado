@@ -408,7 +408,11 @@ export const HELP_EN: HelpSection[] = [
       },
       {
         t: 'tip',
-        text: '**One build:** your build is the same one the Upgrader, the gems and the tree ([[hk:passiveTree]]) use. If it has no Path of Building (Maxroll and most of Mobalytics), the Upgrader has no build.',
+        text: '**Each character with its own builds:** in **My build**, add your characters and keep several builds in each one. One of them is followed, and one click switches. When you start playing another character, the app opens its builds as soon as it levels up.',
+      },
+      {
+        t: 'tip',
+        text: '**One build:** the followed build is the same one the Upgrader, the gems and the tree ([[hk:passiveTree]]) use. If it has no Path of Building (Maxroll and most of Mobalytics), the Upgrader has no build.',
       },
       { t: 'goto', label: 'Open the Guides', route: '/guias' },
       { t: 'goto', label: 'Open My build', route: '/minha-build' },

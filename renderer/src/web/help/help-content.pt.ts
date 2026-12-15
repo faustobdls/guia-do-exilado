@@ -408,7 +408,11 @@ export const HELP_PT: HelpSection[] = [
       },
       {
         t: 'tip',
-        text: '**Uma build só:** a sua build é a mesma do Upgrader, das gemas e da árvore ([[hk:passiveTree]]). Se ela não tiver Path of Building (Maxroll e a maioria do Mobalytics), o Upgrader fica sem build.',
+        text: '**Cada personagem com as suas builds:** em **Minha build**, adicione os seus personagens e guarde várias builds em cada um. Uma delas é a seguida, e um clique troca. Quando você passa a jogar com outro personagem, o app abre as builds dele assim que ele sobe de nível.',
+      },
+      {
+        t: 'tip',
+        text: '**Uma build só:** a build seguida é a mesma do Upgrader, das gemas e da árvore ([[hk:passiveTree]]). Se ela não tiver Path of Building (Maxroll e a maioria do Mobalytics), o Upgrader fica sem build.',
       },
       { t: 'goto', label: 'Abrir os Guias', route: '/guias' },
       { t: 'goto', label: 'Abrir Minha build', route: '/minha-build' },
