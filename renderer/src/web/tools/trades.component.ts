@@ -324,7 +324,8 @@ export class TradesComponent {
 
   private load(): Trade[] {
     try {
-      return JSON.parse(localStorage.getItem(KEY) ?? '[]') as Trade[];
+      const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+      return Array.isArray(v) ? (v.filter((t) => t && typeof t === 'object') as Trade[]) : [];
     } catch {
       return [];
     }

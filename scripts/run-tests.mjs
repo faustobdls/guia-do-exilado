@@ -12,6 +12,10 @@ const filter = process.argv[2] || '';
 const SKIP = new Set(['test:debug-items']);
 const names = Object.keys(scripts).filter((n) => n.startsWith('test:') && !SKIP.has(n) && n.includes(filter));
 
+if (!names.length) {
+  console.log(`Nenhum script de teste com "${filter}".`);
+  process.exit(1);
+}
 const failed = [];
 for (const name of names) {
   // Names come from package.json and are plain "test:xxx" words; one command string keeps the shell from re-joining args.

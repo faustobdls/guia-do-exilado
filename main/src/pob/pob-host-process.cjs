@@ -87,7 +87,13 @@ class HostState {
     }
     this.closeHost();
     const host = new LuaHost(resolved);
-    host.boot();
+    try {
+      host.boot();
+    } catch (err) {
+      // A boot that fails (PoB never opened, bad folder) must not keep its Lua state alive.
+      host.close();
+      throw err;
+    }
     this.host = host;
     this.pobPath = resolved;
     return host;

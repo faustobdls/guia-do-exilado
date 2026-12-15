@@ -77,7 +77,7 @@ export class SettingsPriceComponent {
     this.authBusy.set(true);
     this.authError.set('');
     this.signedOut.set('');
-    const r = await bridge.price.login();
+    const r = await bridge.price.login().catch((e: unknown) => ({ ok: false as const, error: String(e) }));
     this.authBusy.set(false);
     if (r.ok) this.auth.set(r.data);
     else this.authError.set(r.error);
@@ -86,7 +86,7 @@ export class SettingsPriceComponent {
   protected async logout(): Promise<void> {
     this.authBusy.set(true);
     this.authError.set('');
-    const r = await bridge.price.logout();
+    const r = await bridge.price.logout().catch((e: unknown) => ({ ok: false as const, error: String(e) }));
     this.authBusy.set(false);
     if (r.ok) {
       this.auth.set(r.data);

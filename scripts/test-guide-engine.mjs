@@ -228,6 +228,15 @@ test('after the character selection, one area may go back (another character); t
   assert.equal(id(), 'a1-12');
 });
 
+test('after the character selection, a hideout first does not use up the way back', () => {
+  const { app, go, id } = open({ step: 'a2-05', initial: 'g2_town' });
+  app.login();
+  go('hideoutfelled', 'g1_7');
+  assert.equal(id(), 'a1-12');
+  go('g1_town', 'g1_7');
+  assert.equal(id(), 'a1-12');
+});
+
 test('after the character selection, same act: an unrelated area goes to its own step', () => {
   const { app, go, id } = open({ step: 'a1-16', initial: 'g1_7' });
   app.login();

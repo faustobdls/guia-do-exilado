@@ -118,6 +118,9 @@ function matchGame(className, title) {
 // Standalone, Steam, Epic.
 const POE_EXE = /^pathofexile(_x64)?(steam|egs)?(_kg)?\.exe$/i;
 const exeCache = new Map();
+// Windows hands a closed process's id to the next one: a cached path older than this is asked again,
+// or another program could pass for the game after it closes.
+const EXE_CACHE_MS = 5000;
 
 // Last resort: opens the process once with PROCESS_QUERY_LIMITED_INFORMATION (no memory access) and closes it.
 function exePathOf(a, hwnd) {
@@ -127,7 +130,8 @@ function exePathOf(a, hwnd) {
   const pid = pidBuf[0];
   if (!pid) return '';
   const key = String(pid);
-  if (exeCache.has(key)) return exeCache.get(key);
+  const hit = exeCache.get(key);
+  if (hit && Date.now() - hit.at < EXE_CACHE_MS) return hit.out;
   let out = '';
   const h = a.OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
   if (h) {
@@ -142,7 +146,7 @@ function exePathOf(a, hwnd) {
     }
   }
   if (exeCache.size > 200) exeCache.clear();
-  exeCache.set(key, out);
+  exeCache.set(key, { out, at: Date.now() });
   return out;
 }
 
