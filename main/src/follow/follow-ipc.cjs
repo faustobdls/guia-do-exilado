@@ -24,6 +24,8 @@ const WATCH_MS = 1500;
 const REFRESH_GAP_MS = 30000;
 // Check-on-start waits for the app to settle (log reading, overlays) before going online.
 const START_CHECK_DELAY_MS = 8000;
+// Longest name of an Upgrader build (pob.service.ts).
+const MAX_PROFILE_NAME = 50;
 
 let importing = false;
 let lastRefresh = 0;
@@ -48,7 +50,17 @@ function setFollow(follow) {
 // The build followed by the character on screen.
 const setActiveId = (id) => setFollow(library.setActive(shared.config?.follow, character(), id));
 
-const libraryView = () => library.libraryView(shared.config?.follow, store.loadAll());
+let adopted = false;
+
+// The library is also the Upgrader's list. The first read of each run brings in what only the Upgrader had
+// (builds added there before the lists were one, or whose file could not be read last time).
+function libraryView() {
+  if (!adopted) {
+    adopted = true;
+    adoptProfiles();
+  }
+  return library.libraryView(shared.config?.follow, store.loadAll());
+}
 
 function sendLibrary() {
   overlays().send(shared.mainWin, 'follow:library-changed', libraryView());
@@ -94,7 +106,34 @@ function readPob(xmlPath) {
   }
 }
 
-// The imported PoB goes to the Upgrader builds folder; the page then lists it in Minhas builds (profile id = build id).
+// Every Upgrader build gets a place in the library, under "no character"; one that cannot be read stays as it was.
+function adoptProfiles() {
+  const saved = store.loadAll();
+  let added = 0;
+  for (const p of pobProfiles()) {
+    if (!p?.id || !p.xmlPath) continue;
+    const mine = saved.filter((b) => b.pob?.profileId === p.id);
+    if (mine.length) {
+      // Name typed in the Upgrader's old list: the library had its own.
+      const [b] = mine;
+      const typed = mine.length === 1 && !b.renamed && b.name && p.name !== b.name.slice(0, MAX_PROFILE_NAME);
+      const named = typed && store.withName(b, p.name);
+      if (named) store.saveBuild(named);
+      continue;
+    }
+    const pob = readPob(p.xmlPath);
+    if (!pob || !store.hasRoom('')) continue;
+    try {
+      const importedAt = Number.isFinite(p.updatedAt) ? p.updatedAt : Date.now();
+      if (store.saveBuild(followPob.fromProfile(p, pob.xml, { id: store.newId(), importedAt, mtimeMs: pob.mtimeMs }))) added++;
+    } catch {
+      /* not a build the app can read */
+    }
+  }
+  if (added) dlog('seguir build: builds do Upgrader na biblioteca', { quantas: added });
+}
+
+// The imported PoB goes to the Upgrader builds folder; the page then keeps its PoB settings (profile id = build id).
 function withPobFile(build) {
   const xml = pobXmlOf(build);
   // Same cap as reading it back, so a written file is never refused later.
@@ -122,7 +161,7 @@ function follow(build) {
   return build;
 }
 
-// The same link imported again by the same character updates that build (same id, same entry in Minhas builds); typed start levels stay.
+// The same link imported again by the same character updates that build (same id); typed start levels stay.
 // Another character gets its own copy. target = the saved build being updated, when there is one.
 function sameAsSaved(build, owner, target = null) {
   const url = build.source.url;
@@ -202,7 +241,7 @@ async function refreshActive() {
   return { build, changed: !oldXml || oldXml !== newXml };
 }
 
-// Upgrader › Minhas builds: picking a build follows it (the same saved build when it was followed before).
+// Build added in the Upgrader: it goes to the character on screen and is followed (the same saved build when it has this file).
 function followProfile(profileId) {
   const id = String(profileId || '');
   const profile = pobProfiles().find((p) => p && p.id === id && p.xmlPath);
@@ -401,13 +440,13 @@ function dropFromCharacter(id) {
   return libraryView();
 }
 
-// profileId = the Upgrader build that came only from this import ('' when the player added it there or another build uses it).
+// profileId = its Upgrader settings, to be dropped too ('' when another build uses them).
 function deleteBuild(id) {
   const build = savedBuild(id);
   if (!store.removeBuild(build.id)) fail('invalid');
   const profileId = build.pob?.profileId ?? '';
   const usedElsewhere = store.loadAll().some((b) => b.pob?.profileId === profileId);
-  return { library: dropFromCharacter(build.id), profileId: profileId === build.id && !usedElsewhere ? profileId : '' };
+  return { library: dropFromCharacter(build.id), profileId: usedElsewhere ? '' : profileId };
 }
 
 function stop() {

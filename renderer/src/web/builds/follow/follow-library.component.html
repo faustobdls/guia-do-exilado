@@ -54,6 +54,9 @@
               <span class="txt">
                 <b>{{ b.name || ('follow.head.noName' | t) }}</b>
                 <small>{{ line(b) }}</small>
+                @if (markNoPob() && !b.hasPob) {
+                  <small class="nopob" [title]="'follow.lib.noPobTip' | t">{{ 'follow.lib.noPob' | t }}</small>
+                }
               </span>
               <span class="st">{{ (b.id === activeId() ? 'follow.lib.following' : 'follow.lib.follow') | t }}</span>
             </button>

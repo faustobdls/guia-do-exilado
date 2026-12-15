@@ -1013,7 +1013,7 @@ export interface ExiladoFollowApi {
   setStageLevel(stageId: string, level: number | null): Promise<FollowReply<FollowBuild>>;
   // Main window: skip a stage (a branch the player does not take) or bring it back.
   setStageSkip(stageId: string, skipped: boolean): Promise<FollowReply<FollowBuild>>;
-  // Upgrader › Minhas builds: follows that build (it is the same build in both places).
+  // Build added in the Upgrader: it joins the library, on the character on screen, and is followed.
   fromProfile(profileId: string): Promise<FollowReply<FollowBuild>>;
   // Build library (main window). Characters are matched without case; '' = builds of no character.
   library(): Promise<FollowReply<FollowLibrary>>;

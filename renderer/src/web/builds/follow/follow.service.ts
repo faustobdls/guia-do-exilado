@@ -8,7 +8,7 @@ import type { FollowBuild, FollowLibrary } from '../../background/models';
 import { actStarts, areaAct, currentStageIndex, diffStages, enteredStage, nextStageStart, noticeGroups, previousStage, stageStart, type StageProgress } from './follow-stage';
 
 // The followed build lives in the main window (the level only reaches it); the Alt+B card and the notice get what it publishes.
-// It is also the Upgrader build: this service keeps Upgrader › Minhas builds pointing at it (none when it has no PoB).
+// It is also the Upgrader build: this service keeps the Upgrader pointing at it (none when it has no PoB).
 // Time to switch back to the game: the notice only shows with PoE2 in front.
 const TEST_DELAY_MS = 5000;
 // Furthest act each character entered (act stages and the endgame stage follow it across restarts).
@@ -182,6 +182,9 @@ export class FollowService {
   }
 
   async reload(): Promise<void> {
+    // First: it brings the Upgrader's old list into the library.
+    const lib = await bridge.follow.library().catch(() => ({ ok: false as const, data: null }));
+    if (lib.ok) this.library.set(lib.data);
     const r = await bridge.follow.active().catch(() => ({ ok: false as const, data: null }));
     let build = r.ok ? r.data : null;
     this.keepUpgrader = !r.ok;
@@ -191,38 +194,30 @@ export class FollowService {
       const m = await bridge.follow.fromProfile(upgrader);
       if (m.ok) build = m.data;
     }
-    const lib = await bridge.follow.library().catch(() => ({ ok: false as const, data: null }));
-    if (lib.ok) this.library.set(lib.data);
     this.build.set(build);
     this.loaded.set(true);
   }
 
-  // Upgrader = followed build: its PoB listed in Minhas builds and active, or no Upgrader build.
+  // Upgrader = followed build: its PoB active there, or no Upgrader build.
   private async syncUpgrader(b: FollowBuild | null): Promise<void> {
     const link = b?.pob ?? null;
     if (b && link) {
       this.pob.addLinkedProfile({ id: link.profileId, name: b.name, xmlPath: link.xmlPath, sourceUrl: b.source.url, className: b.className, ascendClassName: b.ascendancy });
+      this.pob.renameProfile(link.profileId, b.name);
     }
     const id = link?.profileId ?? '';
     // Same Upgrader build with a newer PoB file (imported again, edited in PoB2): the Upgrader reads it again.
     const reload = !!link && this.pob.activeProfile()?.id === id && this.syncedMtime !== link.mtimeMs;
     this.syncedMtime = link?.mtimeMs ?? 0;
-    if (reload) await this.pob.loadActiveProfile();
-    else await this.pob.setActive(id);
+    // Not awaited: PoB2 can take long to open a build, and the next pick must not wait for it (the last load wins).
+    void (reload ? this.pob.loadActiveProfile() : this.pob.setActive(id)).catch(() => undefined);
   }
 
-  // Upgrader › Minhas builds: picking a build follows it.
+  // Build added in the Upgrader: it joins the library, on the character on screen, and is followed.
   async followProfile(profileId: string): Promise<FollowReply<FollowBuild>> {
     const r = await bridge.follow.fromProfile(profileId);
     if (r.ok) this.build.set(r.data);
     return r;
-  }
-
-  // Deleting the followed build's PoB in Minhas builds also stops following it.
-  async removeProfile(profileId: string): Promise<void> {
-    const followed = this.build()?.pob?.profileId === profileId;
-    await this.pob.deleteProfile(profileId);
-    if (followed) await this.stop();
   }
 
   // The followed build arrives by onChanged, right before the reply.
