@@ -3,12 +3,12 @@
     <p class="note">{{ p.reason | t: { cls: p.reasonArg ?? '?' } }}</p>
   }
   <div class="fgrid">
-    @let catName = (p.unique ? p.unique.name : p.canToggleBase ? (p.filters.byBase ? p.baseType : p.categoryLabel) : p.fixedLabel) | game;
+    @let catName = (p.unique ? p.unique.name : p.canToggleBase ? p.categoryLabel : p.fixedLabel) | game;
     @if (p.canToggleBase) {
-      <button class="fc" (click)="state.setFilter('byBase', !p.filters.byBase)" [title]="'price.catHint' | t">
-        <span class="fl">{{ (p.filters.byBase ? 'price.baseLabel' : 'price.category') | t }}:</span>
+      <span class="fc static" [class.dim]="p.filters.byBase" [title]="catName">
+        <span class="fl">{{ 'price.category' | t }}:</span>
         <span class="fv">{{ catName }}</span>
-      </button>
+      </span>
     } @else {
       <!-- Unique: its name, like the game shows it; the base goes in the hover text. -->
       <span class="fc static" [title]="p.unique ? (p.unique.type | game) : catName">
@@ -25,6 +25,13 @@
       } @else {
         <button class="fc rar" [class]="'r-' + rar" (click)="cycleRarity(rar)" [title]="'price.rarityHint' | t">{{ 'price.rarityChip.' + rar | t }}</button>
       }
+    }
+    @if (p.canToggleBase) {
+      @let baseName = p.baseType | game;
+      <button class="fr fb base-tg" [class.on]="p.filters.byBase" (click)="state.setFilter('byBase', !p.filters.byBase)" [title]="(p.filters.byBase ? 'price.baseOnHint' : 'price.baseOffHint') | t: { base: baseName }" [attr.aria-pressed]="p.filters.byBase">
+        <span class="fl">{{ 'price.baseLabel' | t }}</span>
+        <span class="fv">{{ p.filters.byBase ? baseName : ('price.baseAny' | t) }}</span>
+      </button>
     }
     @for (c of numChips(); track c.key) {
       @let nf = p.filters[c.key];
