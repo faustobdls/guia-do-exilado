@@ -64,6 +64,7 @@
     "test:compare-text": "node --no-warnings scripts/test-compare-text.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
     "test:security": "node --no-warnings scripts/test-security.mjs",
+    "test:trade-auth": "node --no-warnings scripts/test-trade-auth.mjs",
     "test:div-rate": "node --no-warnings scripts/test-div-rate.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
