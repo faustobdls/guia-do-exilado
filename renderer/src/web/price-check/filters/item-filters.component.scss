@@ -94,6 +94,18 @@
   cursor: default;
 }
 
+// "Base" on: the category no longer limits the search (the base already does).
+.fc.dim .fv {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.base-tg .fv {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 // Two cells wide with its "Category:"/"Base:" word always shown, so it is clear what the search covers.
 .fc {
   grid-column: span 2;
