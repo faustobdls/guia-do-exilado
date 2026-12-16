@@ -306,6 +306,11 @@ export const HELP_EN: HelpSection[] = [
         t: 'p',
         text: 'Each modifier can be checked or unchecked, with a minimum and maximum value. Use **Exact** to look for items with the same values as yours or **Broad** to see slightly weaker items. You can also switch the league at the top of the window.',
       },
+      { t: 'h', text: 'Swap mods' },
+      {
+        t: 'p',
+        text: 'On rare items, **Swap mods** shows what the item would be worth with other modifiers in place of the bad ones. Choose what would go in each slot (pick more than one if any of them would do) and click **Search with the swap**. The window compares the price with only the mods that stay to the price with the swap. With few listings, **Loosen** accepts lower values.',
+      },
       { t: 'h', text: 'Trade account' },
       {
         t: 'p',

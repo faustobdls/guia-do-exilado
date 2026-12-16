@@ -1,0 +1,119 @@
+@if (swap.available()) {
+  <div class="sw">
+    <button class="tg" [class.on]="swap.open() || swap.picks().size" [attr.aria-expanded]="swap.open()" [title]="'price.swap.hint' | t" (click)="swap.toggle()">⇄ {{ 'price.swap.title' | t }}</button>
+    @if (swap.open()) {
+      <div class="box">
+        @if (swap.failed()) {
+          <p class="note bad small">{{ 'price.swap.loadErr' | t }}</p>
+        } @else if (swap.loading()) {
+          <p class="note small">{{ 'price.loading' | t }}</p>
+        } @else {
+          @for (side of sides; track side) {
+            <div class="rel-t">{{ 'price.swap.' + side | t }}</div>
+            @for (s of slotsOf(side); track s.index) {
+              @let list = picked(s);
+              <div class="slot" [class.chg]="list.length" [class.ed]="swap.editing() === s.index">
+                <div class="txt">
+                  @if (s.mod) {
+                    <span class="old">{{ modText(s) }}</span>
+                    @if (s.mod.tier) {
+                      <span class="tn">{{ 'price.swap.tier' | t: { n: s.mod.tier } }}</span>
+                    }
+                  } @else {
+                    <span class="free">{{ 'price.swap.free' | t }}</span>
+                  }
+                  @if (list.length === 1) {
+                    <div class="new">→ {{ tierText(list[0].tier) }} <span class="tn">{{ 'price.swap.tier' | t: { n: list[0].tier.tier } }}</span></div>
+                  } @else if (list.length) {
+                    <div class="new">→ {{ 'price.swap.anyOf' | t: { n: list.length } }}</div>
+                  }
+                </div>
+                @if (list.length) {
+                  <button class="b" (click)="swap.undo(s.index)" [title]="'price.swap.undo' | t" [attr.aria-label]="'price.swap.undo' | t">✕</button>
+                }
+                @if (!s.locked) {
+                  <button class="b" [class.on]="swap.editing() === s.index" (click)="edit(s)">{{ (s.mod ? 'price.swap.change' : 'price.swap.add') | t }}</button>
+                } @else {
+                  <span class="b off" [title]="'price.swap.locked' | t">🔒</span>
+                }
+              </div>
+              @if (swap.editing() === s.index) {
+                <div class="pick">
+                  <input type="text" readonly [placeholder]="'price.swap.search' | t" [value]="query()" (click)="editText($event)" (input)="query.set($any($event.target).value)" (keydown.enter)="doneText($event)" (blur)="$any($event.target).readOnly = true" />
+                  <p class="note small">{{ 'price.swap.multi' | t }}</p>
+                  <div class="opts">
+                    @for (o of rows(); track o.id) {
+                      @let p = pickOf(s, o);
+                      <div class="opt" [class.on]="p">
+                        <button class="ob" [attr.aria-pressed]="!!p" [title]="o.tiers[0].stats.length > 1 ? ('price.swap.hybrid' | t) : ''" (click)="swap.pick(s.index, o)">
+                          <i></i>
+                          <span>{{ tierText((p ?? { tier: o.tiers[0] }).tier) }}</span>
+                          @if (o.same) {
+                            <em>{{ 'price.swap.same' | t }}</em>
+                          }
+                        </button>
+                        @if (p) {
+                          <div class="ts">
+                            @for (t of tiersOf(o); track t.tier) {
+                              <button class="b" [class.on]="p.tier === t" (click)="swap.setTier(s.index, o, t)">{{ 'price.swap.tier' | t: { n: t.tier } }}</button>
+                            }
+                          </div>
+                        }
+                      </div>
+                    } @empty {
+                      <p class="note small">{{ 'price.swap.none' | t }}</p>
+                    }
+                  </div>
+                </div>
+              }
+            }
+          }
+          <div class="acts">
+            <button class="run" [disabled]="!swap.picks().size || swap.running() || svc.busy()" (click)="swap.run()">{{ (swap.running() ? 'price.swap.running' : 'price.swap.run') | t }}</button>
+            @if (swap.original()) {
+              <button class="b" (click)="swap.restore()">{{ 'price.swap.restore' | t }}</button>
+            }
+          </div>
+        }
+      </div>
+    }
+    @if (swap.original()) {
+      <div class="cmp" role="status">
+        <div class="c">
+          <small>{{ 'price.swap.kept' | t }}</small>
+          <b>
+            @if (swap.before(); as b) {
+              {{ b.estimate ? '≈ ' + svc.format(b.estimate.mid) : ('price.swap.few' | t: { n: b.total }) }}
+            } @else {
+              {{ swap.running() ? '…' : '—' }}
+            }
+          </b>
+        </div>
+        <div class="c">
+          <small>{{ 'price.swap.after' | t }}</small>
+          <b>
+            @if (swap.after(); as a) {
+              {{ a.estimate ? '≈ ' + svc.format(a.estimate.mid) : ('price.swap.few' | t: { n: a.total }) }}
+            } @else {
+              {{ swap.running() ? '…' : '—' }}
+            }
+          </b>
+        </div>
+        @if (swap.gain(); as g) {
+          <div class="c g" [class.up]="g > 0">
+            <small>&nbsp;</small>
+            <b>{{ g > 0 ? '+' : '−' }}{{ svc.format(g > 0 ? g : -g) }}</b>
+          </div>
+        }
+        @if (swap.nextPercent(); as n) {
+          @if (swap.after() && (swap.after()?.total ?? 0) < 5) {
+            <button class="b" (click)="swap.loosenMore()" [title]="'price.swap.loosenHint' | t: { n }">{{ 'price.swap.loosen' | t }}</button>
+          }
+        }
+        @if (swap.percent()) {
+          <p class="note small">{{ 'price.swap.loosened' | t: { n: swap.percent() } }}</p>
+        }
+      </div>
+    }
+  </div>
+}

@@ -11,6 +11,7 @@ import { PriceTopbarComponent } from './header/price-topbar.component';
 import { AugmentEditorComponent } from './item-editor/augment-editor.component';
 import { CatalystEditorComponent } from './item-editor/catalyst-editor.component';
 import { PriceCheckState } from './price-check.state';
+import { ModSwapComponent } from './swap/mod-swap.component';
 import { ExchangeHeaderComponent } from './trade/exchange-header.component';
 import { PriceService } from './trade/price.service';
 import { TradeBulkComponent } from './trade/trade-bulk.component';
@@ -28,6 +29,7 @@ import { TradeListingComponent } from './trade/trade-listing.component';
     AugmentEditorComponent,
     CatalystEditorComponent,
     StatListComponent,
+    ModSwapComponent,
     ActionBarComponent,
     PriceEstimateComponent,
     ResultOptionsComponent,

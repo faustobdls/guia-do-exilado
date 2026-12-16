@@ -85,6 +85,10 @@ export function buildSearchQuery(plan: PricePlan, listing: Listing, currencyOpti
       }
       continue;
     }
+    if (s.anyOf) {
+      (query['stats'] as unknown[]).push({ type: 'count', value: { min: 1 }, filters: s.anyOf.flatMap((o) => (simple ? o.ids.slice(0, 1) : o.ids).map((id) => ({ id, value: o.min === null ? {} : { min: o.min }, disabled: false }))) });
+      continue;
+    }
     const value: Record<string, number | string> = {};
     if (s.option !== undefined) value['option'] = s.option;
     if (s.min !== null) value['min'] = s.min;

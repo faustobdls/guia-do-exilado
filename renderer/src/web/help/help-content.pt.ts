@@ -306,6 +306,11 @@ export const HELP_PT: HelpSection[] = [
         t: 'p',
         text: 'Cada modificador pode ser marcado ou desmarcado, com valor mínimo e máximo. Use **Exata** para buscar itens com os mesmos valores do seu ou **Amplo** para ver itens um pouco mais fracos. Você também pode trocar a liga no topo da janela.',
       },
+      { t: 'h', text: 'Trocar mods' },
+      {
+        t: 'p',
+        text: 'Em itens raros, **Trocar mods** mostra quanto o item valeria com outros modificadores no lugar dos ruins. Escolha o que entraria em cada lugar (marque mais de um se qualquer um servir) e clique em **Buscar com a troca**. A janela compara o preço só com os mods que ficam e o preço com a troca. Se houver poucos anúncios, **Afrouxar** aceita valores menores.',
+      },
       { t: 'h', text: 'Conta do trade' },
       {
         t: 'p',

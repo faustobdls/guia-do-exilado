@@ -297,6 +297,21 @@ export class PriceService {
     return tradeSiteUrl(url, this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en');
   });
 
+  // The result on screen, to bring it back later without another search.
+  snapshot() {
+    return { listings: this.listings(), total: this.total(), queryId: this.queryId(), searched: this.searched(), simplified: this.simplified(), request: this.lastRequest(), league: this.league() };
+  }
+
+  restore(s: ReturnType<PriceService['snapshot']>): void {
+    this.reset();
+    this.listings.set(s.listings);
+    this.total.set(s.total);
+    this.queryId.set(s.queryId);
+    this.searched.set(s.searched);
+    this.simplified.set(s.simplified);
+    this.lastRequest.set(s.request);
+  }
+
   async run(plan: PricePlan, listing: Listing): Promise<void> {
     const my = ++this.token;
     this.busy.set(true);
