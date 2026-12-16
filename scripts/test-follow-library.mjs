@@ -107,7 +107,7 @@ try {
   l = await call('follow:character-remove', 'Bruxa');
   assert.deepEqual([l.character, l.characters.length, owners(l)], ['', 1, { outra: '', velha: '' }]);
 
-  // The Upgrader build goes with the import that made it, not when another build uses it or the player added it there.
+  // The Upgrader settings go with the last build that uses them.
   const xmlPath = path.join(tmp, 'pob-builds', 'x.xml');
   const linked = (id, profileId) => store.saveBuild({ ...build(id), pob: { profileId, xmlPath, mtimeMs: 1 } });
   linked('imp', 'imp');
@@ -116,7 +116,7 @@ try {
   linked('so', 'so');
   assert.equal((await call('follow:build-delete', 'imp')).profileId, '');
   assert.equal((await call('follow:build-delete', 'so')).profileId, 'so');
-  assert.equal((await call('follow:build-delete', 'upg')).profileId, '');
+  assert.equal((await call('follow:build-delete', 'upg')).profileId, 'pob-9');
   assert.equal((await raw('follow:build-delete', 'so')).code, 'not-found');
   assert.equal((await raw('follow:build-delete', '../config')).code, 'not-found');
 
@@ -143,6 +143,39 @@ try {
   await call('follow:character-select', 'Um');
   const again = await call('follow:from-profile', 'pob-1');
   assert.deepEqual([again.id, again.name, again.renamed, again.character], [one.id, 'Nome meu', true, 'Um']);
+  await raw('follow:stop');
+
+  // The Upgrader's old list joins the library on the first read of a run: no duplicates, its typed name wins, an unreadable file is left alone.
+  const ipcPath = require.resolve('../main/src/follow/follow-ipc.cjs');
+  const restart = () => {
+    delete require.cache[ipcPath];
+    globalThis.setTimeout = () => 0;
+    require(ipcPath).registerFollowIpc();
+    globalThis.setTimeout = realTimeout;
+  };
+  for (const b of store.listBuilds()) store.removeBuild(b.id);
+  const broken = path.join(tmp, 'quebrada.xml');
+  fs.writeFileSync(broken, '<nada/>');
+  linked('seguida', 'pob-2');
+  const profiles = [
+    { id: 'pob-1', name: 'So no Upgrader', xmlPath, updatedAt: 42 },
+    { id: 'pob-2', name: 'Nome do Upgrader', xmlPath },
+    { id: 'pob-3', name: 'Sem arquivo', xmlPath: path.join(tmp, 'sumiu.xml') },
+    { id: 'pob-4', name: 'Quebrada', xmlPath: broken },
+    null,
+  ];
+  shared.config = { follow: { enabled: true, activeId: 'seguida' }, pob: { profiles } };
+  restart();
+  l = await call('follow:library');
+  assert.deepEqual(l.builds.map((b) => [b.name, b.character, b.hasPob]).sort(), [['Nome do Upgrader', '', true], ['So no Upgrader', '', true]]);
+  assert.equal(l.builds.find((b) => b.name === 'So no Upgrader').importedAt, 42);
+  assert.equal(shared.config.follow.activeId, 'seguida');
+  restart();
+  assert.equal((await call('follow:library')).builds.length, 2);
+  // Once in the library, its name is the one that counts.
+  await call('follow:build-rename', 'seguida', 'Nome da biblioteca');
+  restart();
+  assert.ok((await call('follow:library')).builds.some((b) => b.name === 'Nome da biblioteca'));
   await raw('follow:stop');
 } finally {
   globalThis.setTimeout = realTimeout;

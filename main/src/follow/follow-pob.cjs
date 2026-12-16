@@ -32,7 +32,7 @@ function refreshFromXml(old, xml, mtimeMs) {
   return { ...fresh, ...ownedBy(old), name: old.name || fresh.name, stages, pob: { ...old.pob, mtimeMs } };
 }
 
-// New followed build from an Upgrader build (Minhas builds).
+// New library build from a PoB file added in the Upgrader.
 function fromProfile(profile, xml, opts) {
   const build = buildFromPobXml(xml, { id: opts.id, name: profile.name, sourceKind: 'pob', importedAt: opts.importedAt });
   return { ...build, character: opts.character || '', pob: { profileId: profile.id, xmlPath: profile.xmlPath, mtimeMs: opts.mtimeMs } };

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import type { FollowErrorCode } from '../../background/bridge';
 import { DataService } from '../../background/data.service';
 import type { FollowLibraryBuild } from '../../background/models';
@@ -10,7 +10,7 @@ import { FollowService } from './follow.service';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-// Top of Minha build: the player's characters and the builds of the one on screen.
+// The player's characters and the builds of the one on screen: top of Minha build and the Upgrader's list.
 @Component({
   selector: 'app-follow-library',
   imports: [TPipe, IconComponent, SelectComponent],
@@ -19,6 +19,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
   styleUrl: './follow-library.component.scss',
 })
 export class FollowLibraryComponent {
+  // In the Upgrader: marks the builds that cannot be compared there.
+  readonly markNoPob = input(false);
   protected readonly follow = inject(FollowService);
   private readonly store = inject(FollowImportStore);
   private readonly data = inject(DataService);
