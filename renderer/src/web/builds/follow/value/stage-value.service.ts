@@ -8,11 +8,12 @@ import { PriceDataService } from '../../../price-check/trade/price-data.service'
 import { searchSiteUrl } from '../../../price-check/trade/pathofexile-trade';
 import type { FetchedItem } from '../../../price-check/trade/price.models';
 import { PriceService } from '../../../price-check/trade/price.service';
+import { FollowGemData } from '../card/follow-gem-data';
 import { FollowArtService } from '../follow-art.service';
 import { FollowItemTips, followRarity } from '../follow-item-tip.service';
-import { ENOUGH_SELLERS, isKeyMod, itemKind, lineageGems, rareQuery, searchSteps, splitMoney, sumRows, typicalPrice, uniquePrice, uniqueQuery, uniqueTypes, wantedStats, type LowCurrency, type MoneyPart, type MoneyRates, type UniqueLine, type ValueRow } from './stage-value';
+import { ENOUGH_SELLERS, gemKey, gemQuery, isKeyMod, itemKind, lineageGems, rareQuery, searchSteps, splitMoney, sumRows, typicalPrice, uniquePrice, uniqueQuery, uniqueTypes, wantedStats, type LowCurrency, type MoneyPart, type MoneyRates, type UniqueLine, type ValueRow } from './stage-value';
 
-// The trade site only lets a few searches out per minute: the estimate waits for its turn instead of failing.
+// The trade site only lets a few searches out per minute: a clicked item waits for its turn instead of failing.
 // The longest window of the site is 5 minutes; past that something is wrong.
 const MAX_WAIT_S = 330;
 const MAX_WAITS = 12;
@@ -25,10 +26,13 @@ export interface StageEstimate {
   league: string;
   rows: ValueRow[];
   rates: MoneyRates;
+  // Divine value of each currency, for the listings.
+  values: ReadonlyMap<string, number>;
+  loading: boolean;
+  // Searching the items the player clicked.
   running: boolean;
   // Seconds the trade site asked to wait (0 = not waiting).
   waiting: number;
-  stopped: boolean;
   error: string;
   // The site asked for a check in the browser.
   blocked: boolean;
@@ -46,19 +50,21 @@ class SearchStop extends Error {
 
 type Found = Pick<ValueRow, 'status' | 'div' | 'source' | 'asked' | 'mods' | 'sellers' | 'url'>;
 
-// Value of a stage, on the player's click. Uniques and Lineage gems: poe.ninja. Rare and magic items: one trade search at a time.
+// Value of a stage. The button brings what poe.ninja knows (uniques and Lineage gems) without any trade search;
+// rare and magic items are searched when the player clicks them, one at a time.
 @Injectable({ providedIn: 'root' })
 export class StageValueService {
   private readonly cfg = inject(ConfigService);
   private readonly price = inject(PriceService);
   private readonly data = inject(PriceDataService);
   private readonly art = inject(FollowArtService);
+  private readonly gems = inject(FollowGemData);
   private readonly tips = inject(FollowItemTips);
   private readonly i18n = inject(I18n);
 
   private readonly estimates = signal<Record<string, StageEstimate>>({});
   private readonly found = new Map<string, { at: number; value: Found }>();
-  // Bumped by a new estimate or the stop button: the old run ends at its next step.
+  // Bumped by a new estimate, another stage or the stop button: the old run ends at its next step.
   private run = 0;
   private runningKey = '';
 
@@ -76,72 +82,80 @@ export class StageValueService {
     return splitMoney(div, rates, this.core());
   }
 
+  // What was already found stays; the items in the queue go back to their buttons.
   stop(): void {
     this.run++;
-    this.finish();
+    const key = this.runningKey;
+    this.runningKey = '';
+    if (key) this.patch(key, (e) => ({ ...e, running: false, waiting: 0, rows: e.rows.map((r) => (r.status === 'pending' ? { ...r, status: 'ask' as const } : r)) }));
+  }
+
+  private patch(key: string, change: (e: StageEstimate) => StageEstimate): void {
+    this.estimates.update((all) => (all[key] ? { ...all, [key]: change(all[key]) } : all));
   }
 
   async estimate(key: string, stage: FollowStage): Promise<void> {
+    if (this.of(key)?.loading) return;
+    if (this.runningKey === key) this.stop();
+    const start: StageEstimate = { at: Date.now(), league: '', rows: [], rates: { mirror: null, exalted: null, chaos: null }, values: new Map(), loading: true, running: false, waiting: 0, error: '', blocked: false };
+    this.estimates.update((all) => ({ ...all, [key]: start }));
+    let done: Partial<StageEstimate>;
+    try {
+      done = await this.firstPrices(stage);
+    } catch {
+      done = { error: this.i18n.t('price.unexpected') };
+    }
+    this.patch(key, (e) => ({ ...e, ...done, loading: false }));
+  }
+
+  private async firstPrices(stage: FollowStage): Promise<Partial<StageEstimate>> {
+    this.gems.load();
+    this.price.syncLeague();
+    const [problem] = await Promise.all([this.price.prepare(), this.art.load()]);
+    if (problem) return { error: problem };
+    const league = this.price.league();
+    const money = await bridge.price.ninja(league, 'Currency');
+    if (!money.ok) return { error: money.error };
+    if (!money.data) return { error: this.i18n.t('price.unexpected') };
+    const { rates, lines, primary } = money.data;
+    const values = new Map(Object.entries(lines).map(([id, l]) => [id, l.value]));
+    values.set(primary || 'divine', 1);
+    const [uniques, gems] = await Promise.all([this.uniqueLines(league, stage), this.gemRows(league, stage)]);
+    const rows = [...stage.items.map((item) => this.firstRow(item, uniques)), ...gems].map((r) => {
+      const old = r.status === 'ask' ? this.kept(this.searchId(league, r)) : null;
+      return old ? { ...r, ...old } : r;
+    });
+    return { league, values, rates: { mirror: values.get('mirror') || null, exalted: rates['exalted'] || null, chaos: rates['chaos'] || null }, rows };
+  }
+
+  // One row, or every one left (index null). More clicks while it searches join the queue.
+  async search(key: string, index: number | null): Promise<void> {
+    const again = (r: ValueRow) => r.status === 'ask' || r.status === 'failed';
+    this.patch(key, (e) => ({ ...e, error: '', blocked: false, rows: e.rows.map((r, i) => ((index === null || index === i) && again(r) ? { ...r, status: 'pending' as const } : r)) }));
+    if (this.runningKey === key) return;
     this.stop();
     const my = ++this.run;
-    this.runningKey = key;
     const alive = () => my === this.run;
-    const start: StageEstimate = { at: Date.now(), league: '', rows: [], rates: { mirror: null, exalted: null, chaos: null }, running: true, waiting: 0, stopped: false, error: '', blocked: false };
-    this.estimates.update((all) => ({ ...all, [key]: start }));
-    const patch = (p: Partial<StageEstimate>) => {
-      if (alive()) this.estimates.update((all) => (all[key] ? { ...all, [key]: { ...all[key], ...p } } : all));
-    };
+    this.runningKey = key;
+    this.patch(key, (e) => ({ ...e, running: true }));
     try {
-      this.price.syncLeague();
-      const [problem] = await Promise.all([this.price.prepare(), this.art.load()]);
-      if (!alive()) return;
-      if (problem) return patch({ error: problem });
-      const league = this.price.league();
-      const money = await bridge.price.ninja(league, 'Currency');
-      if (!alive()) return;
-      if (!money.ok) return patch({ error: money.error });
-      if (!money.data) return patch({ error: this.i18n.t('price.unexpected') });
-      const { rates, lines, primary } = money.data;
-      const values = new Map(Object.entries(lines).map(([id, l]) => [id, l.value]));
-      values.set(primary || 'divine', 1);
-      patch({ league, rates: { mirror: values.get('mirror') || null, exalted: rates['exalted'] || null, chaos: rates['chaos'] || null } });
-
-      const uniques = await this.uniqueLines(league, stage);
-      const gems = await this.gemRows(league, stage);
-      if (!alive()) return;
-      const rows = stage.items.map((item) => this.firstRow(item, uniques));
-      const show = () => patch({ rows: [...rows, ...gems] });
-      show();
-
-      for (const [i, item] of stage.items.entries()) {
-        if (rows[i].status !== 'pending') continue;
-        const hit = await this.search(league, item, values, alive, (s) => patch({ waiting: s }));
-        if (!alive()) return;
-        rows[i] = { ...rows[i], ...hit };
-        show();
+      while (alive()) {
+        const e = this.of(key);
+        const i = e?.rows.findIndex((r) => r.status === 'pending') ?? -1;
+        if (!e || i < 0) break;
+        const hit = await this.priceOf(e, e.rows[i], alive, (s) => alive() && this.patch(key, (x) => ({ ...x, waiting: s })));
+        if (alive()) this.patch(key, (x) => ({ ...x, at: Date.now(), rows: x.rows.map((r, n) => (n === i ? { ...r, ...hit } : r)) }));
       }
-    } catch (e) {
-      patch({ error: e instanceof SearchStop ? e.message : this.i18n.t('price.unexpected'), blocked: e instanceof SearchStop && e.blocked });
+    } catch (err) {
+      const stop = err instanceof SearchStop ? err : null;
+      if (alive()) this.patch(key, (e) => ({ ...e, error: stop?.message ?? this.i18n.t('price.unexpected'), blocked: !!stop?.blocked }));
     } finally {
-      if (alive()) this.finish();
+      if (alive()) this.stop();
     }
   }
 
-  // Items still waiting count as not priced, so the total never passes for complete.
-  private finish(): void {
-    const key = this.runningKey;
-    this.runningKey = '';
-    if (!key) return;
-    this.estimates.update((all) => {
-      const e = all[key];
-      if (!e?.running) return all;
-      const stopped = e.rows.some((r) => r.status === 'pending') || (!e.rows.length && !e.error);
-      return { ...all, [key]: { ...e, running: false, waiting: 0, stopped, rows: e.rows.map((r) => (r.status === 'pending' ? { ...r, status: 'failed' as const } : r)) } };
-    });
-  }
-
   private firstRow(item: FollowItem, uniques: readonly UniqueLine[]): ValueRow {
-    const row: ValueRow = { slot: item.slot, name: this.tips.name(item), icon: this.art.itemIcon(item.name, item.base), status: 'pending', div: 0, source: '' };
+    const row: ValueRow = { slot: item.slot, name: this.tips.name(item), icon: this.art.itemIcon(item.name, item.base), status: 'ask', div: 0, source: '', item };
     const rarity = followRarity(item);
     if (rarity === 'unique') {
       const line = uniquePrice(uniques, item.name, item.base);
@@ -161,22 +175,40 @@ export class StageValueService {
   private async gemRows(league: string, stage: FollowStage): Promise<ValueRow[]> {
     if (!stage.groups.length) return [];
     const r = await bridge.price.ninja(league, 'LineageSupportGems').catch(() => null);
-    if (!r?.ok || !r.data) return [];
-    const priced = new Map(Object.values(r.data.lines).map((l) => [l.name.toLowerCase(), l.value]));
-    return lineageGems(stage, priced).map((g) => ({ slot: 'gem', name: g.name, icon: '', status: 'ok', div: g.div, source: 'ninja' }));
+    if (!r?.ok || !r.data) return this.gemList(stage, new Map());
+    const priced = new Map(Object.values(r.data.lines).map((l) => [gemKey(l.name), l.value]));
+    return this.gemList(stage, priced);
   }
 
-  private async search(league: string, item: FollowItem, values: ReadonlyMap<string, number>, alive: () => boolean, waiting: (s: number) => void): Promise<Found> {
-    const listing = this.cfg.config().price.listing;
-    const id = JSON.stringify([league, listing, item.slot.replace(/\d+$/, ''), item.name, item.base, item.mods]);
+  private gemList(stage: FollowStage, priced: ReadonlyMap<string, number>): ValueRow[] {
+    return lineageGems(stage, priced).map((g) => ({
+      slot: 'gem',
+      name: this.gems.name(g.name),
+      icon: this.gems.icon(g.name),
+      ...(g.div ? { status: 'ok', div: g.div, source: 'ninja' } : { status: 'ask', div: 0, source: '', gem: g.name }),
+    }));
+  }
+
+  private searchId(league: string, row: ValueRow): string {
+    const i = row.item;
+    return JSON.stringify([league, this.cfg.config().price.listing, row.gem ?? '', ...(i ? [i.slot.replace(/\d+$/, ''), i.name, i.base, i.mods] : [])]);
+  }
+
+  private kept(id: string): Found | null {
     const old = this.found.get(id);
-    if (old && Date.now() - old.at < KEEP_MS) return old.value;
-    const value = await this.searchNow(league, listing, item, values, alive, waiting);
+    return old && Date.now() - old.at < KEEP_MS ? old.value : null;
+  }
+
+  private async priceOf(e: StageEstimate, row: ValueRow, alive: () => boolean, waiting: (s: number) => void): Promise<Found> {
+    const id = this.searchId(e.league, row);
+    const old = this.kept(id);
+    if (old) return old;
+    const value = await this.searchNow(e.league, this.cfg.config().price.listing, row, e.values, alive, waiting);
     if (alive() && value.status !== 'failed') this.found.set(id, { at: Date.now(), value });
     return value;
   }
 
-  private async searchNow(league: string, listing: Listing, item: FollowItem, values: ReadonlyMap<string, number>, alive: () => boolean, waiting: (s: number) => void): Promise<Found> {
+  private async searchNow(league: string, listing: Listing, row: ValueRow, values: ReadonlyMap<string, number>, alive: () => boolean, waiting: (s: number) => void): Promise<Found> {
     const none: Found = { status: 'none', div: 0, source: 'trade' };
     const ask = async (body: unknown): Promise<{ div: number; sellers: number; url: string } | 'empty' | 'complex' | 'refused'> => {
       const s = await this.inTurn(() => bridge.price.search(league, body, true), alive, waiting);
@@ -193,8 +225,9 @@ export class StageValueService {
       return typical === null ? 'empty' : { ...typical, url: searchSiteUrl(league, s.data.id, body) };
     };
 
-    if (followRarity(item) === 'unique') {
-      const r = await ask(uniqueQuery(item.name, item.base, listing));
+    const item = row.item;
+    if (!item || followRarity(item) === 'unique') {
+      const r = await ask(item ? uniqueQuery(item.name, item.base, listing) : gemQuery(row.gem ?? '', listing));
       return typeof r === 'object' ? { status: 'ok', source: 'trade', ...r } : { ...none, status: r === 'empty' ? 'none' : 'failed' };
     }
     const kind = itemKind(item, this.art.itemIcon(item.name, item.base));
@@ -232,7 +265,7 @@ export class StageValueService {
     return null;
   }
 
-  total(e: StageEstimate): { div: number; missing: number } {
+  total(e: StageEstimate): { div: number; ask: number; missing: number } {
     return sumRows(e.rows);
   }
 }

@@ -234,6 +234,14 @@ export function rareQuery(stats: readonly StatFilter[], category: string, step: 
   };
 }
 
+// A Lineage gem poe.ninja does not price.
+export function gemQuery(name: string, listing: Listing): unknown {
+  return {
+    query: { status: { option: listing }, type: name, stats: [{ type: 'and', filters: [] }], filters: { trade_filters: { filters: { collapse: { option: 'true' } } } } },
+    sort: { price: 'asc' },
+  };
+}
+
 // A unique poe.ninja does not list.
 export function uniqueQuery(name: string, base: string, listing: Listing): unknown {
   return {
@@ -267,19 +275,34 @@ export function typicalPrice(rows: readonly { div: number | null; account: strin
 
 // ---------- the stage ----------
 
-// Supports that only drop (Lineage): the only gems with a market price of their own. Each copy linked is one to buy.
-export function lineageGems(stage: Pick<FollowStage, 'groups'>, priced: ReadonlyMap<string, number>): { name: string; div: number }[] {
+// poe.ninja writes "Mórrigan's Insight", Path of Building "Morrigan's Insight".
+export const gemKey = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’`]/g, "'")
+    .trim()
+    .toLowerCase();
+
+// Lineage supports (the Expedition ones too: Uhtred, Olroth, Vorana, Medved) only drop and can cost more than the whole gear.
+// They are the supports named after somebody ("Uhtred's Exodus", "Brutus' Brain"), plus whatever else poe.ninja prices as one.
+const NAMED_AFTER = /('s|s') /;
+
+// div null: no price on poe.ninja. Each copy linked is one to buy; groups turned off are alternatives.
+export function lineageGems(stage: Pick<FollowStage, 'groups'>, priced: ReadonlyMap<string, number>): { name: string; div: number | null }[] {
   return stage.groups
     .filter((g) => g.enabled !== false)
     .flatMap((g) => g.gems)
     .flatMap((g) => {
-      const div = priced.get(g.name.toLowerCase());
-      return div ? [{ name: g.name, div }] : [];
+      const div = priced.get(gemKey(g.name)) ?? null;
+      return div || (g.support && NAMED_AFTER.test(g.name)) ? [{ name: g.name, div }] : [];
     });
 }
 
 export type ValueStatus =
-  // Waiting for its turn.
+  // Only the trade site knows: one click searches it.
+  | 'ask'
+  // Clicked, waiting for its turn.
   | 'pending'
   | 'ok'
   // White base: worth nothing next to the rest.
@@ -288,7 +311,7 @@ export type ValueStatus =
   | 'none'
   // The author did not say what the item has.
   | 'noMods'
-  // The search failed or was stopped.
+  // The search failed.
   | 'failed';
 
 export interface ValueRow {
@@ -298,6 +321,9 @@ export interface ValueRow {
   status: ValueStatus;
   div: number;
   source: 'ninja' | 'trade' | '';
+  // What to search for on the trade site (no item = a gem, by its name).
+  item?: FollowItem;
+  gem?: string;
   // Mods asked for in the search that found it, out of the ones the item has.
   asked?: number;
   mods?: number;
@@ -307,8 +333,9 @@ export interface ValueRow {
   url?: string;
 }
 
-export function sumRows(rows: readonly ValueRow[]): { div: number; missing: number } {
+export function sumRows(rows: readonly ValueRow[]): { div: number; ask: number; missing: number } {
   return {
+    ask: rows.filter((r) => r.status === 'ask' || r.status === 'pending').length,
     div: rows.reduce((a, r) => a + (r.status === 'ok' ? r.div : 0), 0),
     missing: rows.filter((r) => r.status === 'none' || r.status === 'noMods' || r.status === 'failed').length,
   };

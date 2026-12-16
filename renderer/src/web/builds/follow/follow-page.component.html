@@ -75,7 +75,7 @@
           @if (isEmptyStage()) {
             <p class="muted empty-stage">{{ 'follow.stage.empty' | t }}</p>
           } @else {
-            @if (s.items.length) {
+            @if (s.items.length || hasGems()) {
               <app-follow-value [build]="b" [stage]="s" [title]="stageTitle()" />
             }
             <div class="cols">

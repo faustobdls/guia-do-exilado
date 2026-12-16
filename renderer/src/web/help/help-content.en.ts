@@ -418,7 +418,7 @@ export const HELP_EN: HelpSection[] = [
       { t: 'goto', label: 'Open the Guides', route: '/guias' },
       {
         t: 'tip',
-        text: '**How much a stage costs:** in **My build**, the **Estimate value** button adds up the items of the stage. Uniques and Lineage gems use the poe.ninja price; for each rare the app searches the trade site for similar items. It is an estimate, and it takes longer when the site asks for a pause between searches.',
+        text: '**How much a stage costs:** in **My build**, the **Estimate value** button adds up the items of the stage. Uniques and Lineage gems (the Expedition ones too) come at once from poe.ninja. Each rare has a **Search** button that looks for similar items on the trade site; to search them all, one at a time, use the button at the top. It is an estimate.',
       },
       { t: 'goto', label: 'Open My build', route: '/minha-build' },
     ],

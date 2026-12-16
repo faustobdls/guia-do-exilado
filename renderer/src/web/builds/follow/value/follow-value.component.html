@@ -20,25 +20,30 @@
     }
     @if (estimate()?.running) {
       <button type="button" class="btn small" (click)="value.stop()">{{ 'follow.value.stop' | t }}</button>
-    } @else {
-      <button type="button" class="btn small" [class.primary]="!estimate()" (click)="start()">
-        <app-icon name="coins" [size]="16" /> {{ (estimate() ? 'follow.value.again' : 'follow.value.button') | t }}
-      </button>
+    } @else if (left() > 1) {
+      <button type="button" class="btn primary small" [title]="'follow.value.allHint' | t" (click)="search(null)">{{ 'follow.value.all' | t: { n: left() } }}</button>
     }
+    <button type="button" class="btn small" [class.primary]="!estimate()" [disabled]="estimate()?.loading || estimate()?.running" (click)="start()">
+      <app-icon name="coins" [size]="16" /> {{ (estimate() ? 'follow.value.again' : 'follow.value.button') | t }}
+    </button>
   </div>
 </div>
 
 @if (estimate(); as e) {
   @if (open() && e.rows.length) {
     <ul class="rows">
-      @for (r of rows(); track $index) {
-        <li [class.off]="r.status !== 'ok'">
+      @for (r of rows(); track r.index) {
+        <li [class.off]="r.status !== 'ok' && r.status !== 'ask'">
           <span class="art" aria-hidden="true">@if (r.icon) {<img [src]="r.icon" alt="" loading="lazy" />}</span>
           <span class="nm"><small>{{ r.label | t }}</small>{{ r.name }}</span>
           <span class="how">{{ r.how }}</span>
           <span class="val">
             @if (r.status === 'ok') {
               <app-money [parts]="r.parts" />
+            } @else if (r.status === 'ask' || r.status === 'failed') {
+              <button type="button" class="btn small" [attr.aria-label]="('follow.value.one' | t) + ': ' + r.name" (click)="search(r.index)">{{ (r.status === 'failed' ? 'follow.value.retry' : 'follow.value.one') | t }}</button>
+            } @else if (r.searching) {
+              {{ 'follow.value.searching' | t }}
             } @else {
               {{ 'follow.value.st.' + r.status | t }}
             }

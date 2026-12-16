@@ -9,7 +9,7 @@ import { ENOUGH_SELLERS, type ValueRow } from './stage-value';
 
 const labelOf = (slot: string): string => (slot === 'gem' ? 'eco.kind.LineageSupportGems' : `follow.slot.${slot.replace(/\d+$/, '')}`);
 
-// "Estimar valor": nothing is searched until the player clicks.
+// "Estimar valor": the poe.ninja prices at once; each rare item has its own search button.
 @Component({
   selector: 'app-follow-value',
   imports: [TPipe, IconComponent, MoneyComponent],
@@ -29,37 +29,38 @@ export class FollowValueComponent {
   protected readonly estimate = computed(() => this.value.of(this.key()));
   private readonly total = computed(() => {
     const e = this.estimate();
-    return e ? this.value.total(e) : { div: 0, missing: 0 };
+    return e ? this.value.total(e) : { div: 0, ask: 0, missing: 0 };
   });
   protected readonly hasTotal = computed(() => !!this.estimate()?.rows.some((r) => r.status === 'ok' || r.status === 'common'));
   protected readonly totalParts = computed(() => {
     const e = this.estimate();
     return e ? this.value.money(this.total().div, e.rates) : [];
   });
+  protected readonly left = computed(() => this.estimate()?.rows.filter((r) => r.status === 'ask').length ?? 0);
   // Items without a price: the total is a floor.
-  protected readonly partial = computed(() => !this.estimate()?.running && this.total().missing > 0);
+  protected readonly partial = computed(() => this.total().ask + this.total().missing > 0);
 
   protected readonly status = computed(() => {
     const e = this.estimate();
     if (!e) return '';
-    const left = e.rows.filter((r) => r.status === 'pending').length;
-    if (e.waiting) return this.i18n.t('follow.value.waiting', { s: e.waiting, n: e.rows.length - left, total: e.rows.length });
-    if (e.running) return e.rows.length ? this.i18n.t('follow.value.progress', { n: e.rows.length - left, total: e.rows.length }) : this.i18n.t('follow.value.loading');
+    if (e.loading) return this.i18n.t('follow.value.loading');
     if (e.error) return e.error;
-    const missing = this.total().missing;
+    const { ask, missing } = this.total();
+    if (e.waiting) return this.i18n.t('follow.value.waiting', { s: e.waiting });
     const parts = [e.league];
-    if (e.stopped) parts.push(this.i18n.t('follow.value.stopped'));
+    if (ask) parts.push(this.i18n.t(ask === 1 ? 'follow.value.left.one' : 'follow.value.left', { n: ask }));
     if (missing) parts.push(this.i18n.t(missing === 1 ? 'follow.value.missing.one' : 'follow.value.missing', { n: missing }));
     parts.push(new Date(e.at).toLocaleTimeString(this.i18n.locale(), { hour: '2-digit', minute: '2-digit' }));
     return parts.join(' · ');
   });
 
-  // Dearest first once it is done; while it runs each item keeps its place.
+  // Dearest first once nothing is left to search; until then each item keeps its place under the mouse.
   protected readonly rows = computed(() => {
     const e = this.estimate();
     if (!e) return [];
-    const list = e.running ? e.rows : [...e.rows].sort((a, b) => b.div - a.div);
-    return list.map((r) => ({ ...r, label: labelOf(r.slot), parts: this.value.money(r.div, e.rates), how: this.how(r) }));
+    const now = e.running ? e.rows.findIndex((r) => r.status === 'pending') : -1;
+    const list = e.rows.map((r, index) => ({ ...r, index, label: labelOf(r.slot), parts: this.value.money(r.div, e.rates), how: this.how(r), searching: index === now }));
+    return this.total().ask ? list : list.sort((a, b) => b.div - a.div);
   });
 
   private how(r: ValueRow): string {
@@ -71,6 +72,10 @@ export class FollowValueComponent {
 
   protected start(): void {
     void this.value.estimate(this.key(), this.stage());
+  }
+
+  protected search(index: number | null): void {
+    void this.value.search(this.key(), index);
   }
 
   protected openCheck(): void {

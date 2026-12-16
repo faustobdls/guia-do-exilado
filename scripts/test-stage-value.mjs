@@ -116,18 +116,28 @@ test('preço do raro: meio dos 5 vendedores mais baratos, um por vendedor', () =
   assert.equal(V.typicalPrice([{ account: 'a', div: 1 }, { account: 'a', div: 2 }, { account: 'b', div: 3 }]).sellers, 2);
 });
 
-test('gemas de linhagem: só as que têm preço e em grupos ligados; cada cópia conta', () => {
+test('gemas de linhagem e da expedition: cada cópia ligada conta; acento não atrapalha; sem preço aparece para pesquisar', () => {
+  const s = (name) => ({ name, support: true });
   const groups = [
-    { label: '', enabled: true, gems: [{ name: 'Essence Drain' }, { name: "Ahn's Citadel" }] },
-    { label: '', enabled: true, gems: [{ name: "Ahn's Citadel" }] },
-    { label: '', enabled: false, gems: [{ name: "Ahn's Citadel" }] },
+    { label: '', enabled: true, gems: [{ name: "Alchemist's Boon", support: false }, s("Uhtred's Exodus"), s('Swift Affliction II')] },
+    { label: '', enabled: true, gems: [s("Uhtred's Exodus"), s("Morrigan's Insight"), s("Brutus' Brain"), s('Her Declaration')] },
+    { label: '', enabled: false, gems: [s("Uhtred's Exodus")] },
   ];
-  assert.deepEqual(V.lineageGems({ groups }, new Map([["ahn's citadel", 0.25]])).map((g) => g.div), [0.25, 0.25]);
+  const priced = new Map([["Uhtred's Exodus", 14.8], ["Mórrigan's Insight", 7.2], ['Her Declaration', 44]].map(([n, v]) => [V.gemKey(n), v]));
+  assert.deepEqual(V.lineageGems({ groups }, priced).map((g) => [g.name, g.div]), [["Uhtred's Exodus", 14.8], ["Uhtred's Exodus", 14.8], ["Morrigan's Insight", 7.2], ["Brutus' Brain", null], ['Her Declaration', 44]]);
+});
+
+test('a regra do nome só pega gemas de linhagem no catálogo do app', () => {
+  const gems = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'gem-catalog.json'), 'utf8')).gems;
+  const all = Object.entries(gems).map(([name, g]) => ({ name, support: g.support }));
+  const hit = V.lineageGems({ groups: [{ label: '', enabled: true, gems: all }] }, new Map()).map((g) => g.name);
+  for (const n of ["Uhtred's Augury", "Olroth's Hubris", "Vorana's Siege", "Medved's Felling", "Atziri's Communion"]) assert.ok(hit.includes(n), n);
+  assert.ok(hit.length >= 70 && hit.length <= 90, String(hit.length));
 });
 
 test('total: soma só o que tem preço e conta o que faltou; comum não falta', () => {
   const row = (status, div = 0) => ({ slot: 'ring1', name: '', icon: '', status, div, source: '' });
-  assert.deepEqual(V.sumRows([row('ok', 1.5), row('ok', 2), row('common'), row('none'), row('noMods'), row('failed', 9)]), { div: 3.5, missing: 3 });
+  assert.deepEqual(V.sumRows([row('ok', 1.5), row('ok', 2), row('common'), row('none'), row('noMods'), row('failed', 9), row('ask'), row('pending')]), { div: 3.5, ask: 2, missing: 3 });
 });
 
 test('sem as listas do site nenhum mod é inventado', () => {
