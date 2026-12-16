@@ -54,6 +54,8 @@ export class PobBuildsComponent implements OnInit {
         if (VIEWS.some((v) => v.id === sub)) this.view.set(sub as View);
       });
     effect(() => {
+      // The build too: an item waiting for a build goes on as soon as one is chosen.
+      this.pob.activeProfile();
       if (this.pob.pendingTradeItem()) this.view.set('upgrade');
     });
   }

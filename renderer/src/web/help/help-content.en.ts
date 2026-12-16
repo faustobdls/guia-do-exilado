@@ -333,7 +333,7 @@ export const HELP_EN: HelpSection[] = [
       {
         t: 'list',
         items: [
-          '**Gear and other items**: shortcuts to the Wiki, PoE2DB and Craft of Exile. With a build in the Upgrader, there is also a button to look for an upgrade.',
+          '**Gear and other items**: shortcuts to the Wiki, PoE2DB and Craft of Exile. On gear, the **Upgrader** button sends the item there and looks on the trade site for something better for the same slot of your build.',
           '**Waystones**: the map rating, explained in the Maps section.',
           '**Gems**: the gem groups of your build, at the stage of your level. Use [[hk:gemSetPrev]] and [[hk:gemSetNext]] to switch groups and click a gem to search for it in the game.',
           '**Emotions (Liquid Ire and the others)**: the amount goes straight to the Instill tool.',

@@ -87,6 +87,11 @@ const EE2_CATEGORY: Record<string, string> = {
   Tablets: 'TowerAugment',
 };
 
+// Items the Upgrader can search for: gear and jewels (its PoB2 engine has no search for flasks and charms).
+export function canUpgrade(itemClass: string): boolean {
+  return /^(weapon|armour|accessory|jewel)\b/.test(CLASS_TO_CATEGORY[canonicalClass(itemClass)] ?? '');
+}
+
 // Like EE2's testItemCategory: "WEAPON" and "ARMOUR" are groups (armour without quivers), the rest one category.
 export function isEe2Category(itemClass: string, expected: string): boolean {
   const cls = canonicalClass(itemClass);
