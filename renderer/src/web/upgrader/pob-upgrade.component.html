@@ -3,6 +3,13 @@
     <app-icon name="search" [size]="32" [stroke]="1.4" />
     <h2>{{ 'pob.up.noBuild.title' | t }}</h2>
     <p>{{ 'pob.up.noBuild.body' | t }}</p>
+    @if (waitingItem(); as item) {
+      <div class="banner info">
+        <app-icon name="swap" [size]="16" />
+        <span class="b-txt">{{ 'pob.up.fromItem.noBuild' | t: { item } }}</span>
+        <button class="x-btn" (click)="pob.clearPendingTradeItem()" [attr.aria-label]="'widget.close' | t">×</button>
+      </div>
+    }
   </div>
 } @else {
   <section class="panel">

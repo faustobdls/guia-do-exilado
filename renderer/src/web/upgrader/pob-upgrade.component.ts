@@ -11,6 +11,7 @@ import {
 } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { PobService } from '../background/pob.service';
+import { parseItem } from '../../parser/item-parser';
 import { slotLabel } from '../compare/compare-text';
 import { groupPobLines, pobLines } from '../compare/compare-view';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -225,7 +226,8 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     });
     effect(() => {
       const pending = this.pob.pendingTradeItem();
-      if (!pending) return;
+      // Without a build the item waits on the start screen instead of being lost.
+      if (!pending || !this.pob.activeProfile()?.xmlPath) return;
       this.pob.clearPendingTradeItem();
       void this.handleIncomingItem(pending.raw);
     });
@@ -403,10 +405,6 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     this.error.set('');
     this.itemNotice.set('');
     this.detectedNotice.set('');
-    if (!this.pob.activeProfile()?.xmlPath) {
-      this.itemNotice.set(this.i18n.t('pob.up.fromItem.noBuild'));
-      return;
-    }
     this.handlingIncoming = true;
     this.loadingMeta.set(true);
     try {
@@ -447,6 +445,13 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     }
     await this.runSearch();
   }
+
+  // Name of the item sent from the game while no build is chosen.
+  protected readonly waitingItem = computed(() => {
+    const raw = this.pob.pendingTradeItem()?.raw;
+    const it = raw ? parseItem(raw) : null;
+    return it ? [it.name, it.base].filter((n, i, all) => n && all.indexOf(n) === i).map((n) => this.itemName(n)).join(', ') : '';
+  });
 
   protected clearTempBaseline(): void {
     this.tempBaselineRaw.set('');

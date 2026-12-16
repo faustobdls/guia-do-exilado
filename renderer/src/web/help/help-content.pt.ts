@@ -333,7 +333,7 @@ export const HELP_PT: HelpSection[] = [
       {
         t: 'list',
         items: [
-          '**Equipamentos e outros itens**: atalhos para a Wiki, o PoE2DB e o Craft of Exile. Com uma build no Upgrader, aparece também o botão para buscar um upgrade.',
+          '**Equipamentos e outros itens**: atalhos para a Wiki, o PoE2DB e o Craft of Exile. Em equipamentos, o botão **Upgrader** leva o item para lá e procura no trade algo melhor para o mesmo espaço da sua build.',
           '**Waystones**: a avaliação do mapa, explicada na seção Mapas.',
           '**Gemas**: os grupos de gemas da sua build, na etapa do seu nível. Use [[hk:gemSetPrev]] e [[hk:gemSetNext]] para trocar de grupo e clique numa gema para buscá-la no jogo.',
           '**Emoções (Liquid Ire e as outras)**: a quantidade vai direto para a ferramenta Instill.',
