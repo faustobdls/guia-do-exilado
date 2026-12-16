@@ -2,6 +2,13 @@ export type Listing = 'securable' | 'available' | 'online' | 'any';
 
 type StatKind = 'stat' | 'prop' | 'map';
 
+/** One stat that would do, with its ids on the site (local and global, or per item kind). */
+export interface AnyOfOption {
+  ids: string[];
+  min: number | null;
+  key: string;
+}
+
 export interface StatFilter {
   key: string;
   kind: StatKind;
@@ -50,6 +57,8 @@ export interface StatFilter {
   hi?: number;
   // No number: it only exists or not.
   variant?: boolean;
+  // Mod swap: any of these mods will do ("count" group, minimum 1); the other id fields stay empty.
+  anyOf?: AnyOfOption[];
 }
 
 export interface NumFilter {

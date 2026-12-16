@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../../i18n/i18n';
 import { PriceCheckState } from '../price-check.state';
+import { estimateOf } from '../trade/estimate';
 import { PriceService } from '../trade/price.service';
 
 @Component({
@@ -24,15 +25,6 @@ export class PriceEstimateComponent {
 
   protected readonly estimate = computed(() => {
     if (!this.rare()) return null;
-    const divs = this.svc
-      .listings()
-      .slice(0, 10)
-      .map((r) => r.div)
-      .filter((d): d is number => d !== null)
-      .sort((a, b) => a - b);
-    if (divs.length < 2) return null;
-    const mid = divs[Math.floor(divs.length / 2)];
-    const total = this.svc.total();
-    return { low: divs[0], mid, high: divs[divs.length - 1], n: divs.length, level: total >= 20 && divs.length >= 8 ? 'high' : total >= 5 ? 'mid' : 'low' };
+    return estimateOf(this.svc.listings(), this.svc.total());
   });
 }

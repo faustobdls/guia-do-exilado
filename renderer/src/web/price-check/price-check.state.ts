@@ -35,6 +35,8 @@ export class PriceCheckState {
   readonly preparing = signal(false);
   readonly problem = signal<string | null>(null);
   readonly pinned = signal(false);
+  // Goes up each time the search is built again from the item: what was changed on the old one is gone.
+  readonly built = signal(0);
   readonly showHidden = signal(false);
   readonly collapsed = signal(false);
   readonly dd = signal<'' | 'listing' | 'listed' | 'currency'>('');
@@ -134,6 +136,7 @@ export class PriceCheckState {
     this.collapsed.set(false);
     this.dirty.set(false);
     this.plan.set(null);
+    this.built.update((n) => n + 1);
     this.augOpen.set(false);
     this.augPicked.set('');
     this.augQuery.set('');
@@ -198,6 +201,7 @@ export class PriceCheckState {
     const it = this.item();
     if (!it) return;
     this.augPicked.set('');
+    this.built.update((n) => n + 1);
     const prev = this.plan()?.filters;
     const next = this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset));
     const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
