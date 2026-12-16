@@ -9,7 +9,8 @@ const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { tr } = require('./lang.cjs');
 
-const REPO = 'zahduk/guia-do-exilado';
+// Fork only (branch releases): updates come from the fork, so its releases must be published as "latest", not pre-release.
+const REPO = 'faustobdls/guia-do-exilado';
 /** Longest wait for the release check, and longest time the installer download may go without receiving any data. */
 const CHECK_TIMEOUT_MS = 15000;
 const DOWNLOAD_STALL_MS = 60 * 1000;

@@ -62,6 +62,12 @@ for (const [current, tag, want] of [
   // Regression: the pre-release tag used to be dropped, so a beta build was never offered its final release.
   ['0.9.0-beta.1', '0.9.0', true],
   ['0.9.0-rc.2', 'v0.9.0', true],
+  // Fork versions: each new one is offered over the previous.
+  ['0.9.4-seguranca.3', 'v0.9.4-seguranca.4', true],
+  ['0.9.4-seguranca.9', 'v0.9.4-seguranca.10', true],
+  ['0.9.4-seguranca.4', 'v0.9.4-seguranca.4', false],
+  ['0.9.4-seguranca.4', 'v0.9.4-seguranca.3', false],
+  ['0.9.4-seguranca.4', 'v0.9.5-seguranca.1', true],
 ]) {
   same(await newer(current, tag), want, `pré-lançamento: atual ${current}, GitHub ${tag}`);
 }
@@ -84,7 +90,7 @@ for (const tag of ['', null, undefined, 'latest', 'nightly', 'abc.def.ghi', 'v',
   same(st.notes.length, 4000, 'status: notas cortadas em 4000');
   same(events[0].state, 'checking', 'status: avisa que está conferindo');
   ok(typeof st.checkedAt === 'number', 'status: hora da conferência');
-  same(fetched.at(-1), 'https://api.github.com/repos/zahduk/guia-do-exilado/releases/latest', 'status: consulta só o repositório do app');
+  same(fetched.at(-1), 'https://api.github.com/repos/faustobdls/guia-do-exilado/releases/latest', 'status: consulta só o repositório do app');
 }
 {
   const { st } = await check('0.8.3', '0.8.4', { body: null });
