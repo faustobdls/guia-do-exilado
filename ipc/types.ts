@@ -697,9 +697,11 @@ export interface ExiladoPriceApi {
   data(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   statsPt(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   openCheck(): void;
+  // `background`: many searches in a row; answers with `retry` before using the part of the limit kept for the price check.
   search(
     league: string,
     query: unknown,
+    background?: boolean,
   ): Promise<PriceReply<{ id: string; result: string[]; total: number; inexact: boolean }>>;
   fetch(ids: string[], queryId: string): Promise<PriceReply<unknown[]>>;
   exchange(
@@ -735,6 +737,9 @@ export interface ExiladoPriceApi {
           detailsId: string;
           image: string;
           spark: number[];
+          // Unique items only ("UniqueWeapons"...): the base of this price and how many are for sale.
+          base?: string;
+          listings?: number;
         }
       >;
       unpriced?: Record<string, { name: string; image: string }>;
