@@ -15,6 +15,8 @@ const GGG_PT = 'https://br.pathofexile.com';
 const MAX_WAIT_MS = 1500;
 // Live search: a batch that cannot go out soon is dropped, never queued (the price check shares the same limit).
 const LIVE_WAIT_MS = 3000;
+// Value of a build stage: many searches in a row use only this part of each limit, so the price check always has free ones.
+const BACKGROUND_SHARE = 0.6;
 const UPGRADE_WAIT_MS = 15_000;
 const UPGRADE_MAX_PAGES = 10;
 const UPGRADE_WEIGHT_STEPS = 5;
@@ -31,6 +33,8 @@ const FAIL_TTL_MS = 3 * 60 * 1000;
 const UPGRADE_MAX_ATTEMPTS = 8;
 // Same names as the trade "static" group ids.
 const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium']);
+// Unique items have their own poe.ninja pages (value of a build stage).
+const NINJA_UNIQUES = new Set(['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms']);
 
 const { tr } = require('../app/lang.cjs');
 
@@ -58,12 +62,13 @@ class RateGate {
     return this.peekMs(now);
   }
 
-  // Same answer as waitMs() without touching any list.
-  peekMs(now = Date.now()) {
+  // Same answer as waitMs() without touching any list. `share`: as if only that part of each limit existed.
+  peekMs(now = Date.now(), share = 1) {
     let wait = Math.max(0, this.blockedUntil - now);
     for (const r of this.rules) {
       const live = r.hits.filter((t) => now - t < r.period * 1000);
-      if (live.length >= r.max) wait = Math.max(wait, live[live.length - r.max] + r.period * 1000 - now);
+      const max = Math.max(1, Math.floor(r.max * share));
+      if (live.length >= max) wait = Math.max(wait, live[live.length - max] + r.period * 1000 - now);
     }
     return wait;
   }
@@ -166,9 +171,9 @@ class TradeClient {
   }
 
   // A search whose listing pages would have to wait is refused before it spends a search slot.
-  precheck(gates) {
-    const wait = Math.max(0, ...gates.map((name) => this.gates[name].peekMs()));
-    if (wait < MAX_WAIT_MS) return;
+  precheck(gates, share = 1) {
+    const wait = Math.max(0, ...gates.map((name) => this.gates[name].peekMs(Date.now(), share)));
+    if (wait < MAX_WAIT_MS && (share === 1 || !wait)) return;
     const s = Math.ceil(wait / 1000);
     throw new TradeError(tr(`Aguarde ${s} s para pesquisar de novo.`, `Wait ${s} s before searching again.`), { retry: s });
   }
@@ -364,6 +369,7 @@ class TradeClient {
     if (hit) return hit;
     // Price check only: the upgrade search sets its own longer wait.
     if (opts.maxWaitMs == null) this.precheck(['search', 'fetch']);
+    if (opts.background) this.precheck(['search'], BACKGROUND_SHARE);
     const j = await this.httpOrAnonymous(`${GGG}/api/trade2/search/poe2/${encodeURIComponent(league)}`, {
       method: 'POST',
       body: query,
@@ -435,7 +441,7 @@ class TradeClient {
 
   // Prices in Divine; a failed download keeps the old prices, but with `force` the failure is reported.
   async ninja(league, type, force = false) {
-    if (!NINJA_TYPES.has(type)) return null;
+    if (!NINJA_TYPES.has(type) && !NINJA_UNIQUES.has(type)) return null;
     const key = `${league}:${type}`;
     let entry = this.prices.get(key);
     if (!entry) this.prices.set(key, (entry = { league, type, value: null, interest: 0, loading: null }));
@@ -474,7 +480,9 @@ class TradeClient {
 
   async fetchPrices(league, type) {
     // Always revalidated: our memory is the cache, so `at` is the real time of the prices.
-    const j = await this.http(`${NINJA}/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(type)}`, { fresh: true });
+    const unique = NINJA_UNIQUES.has(type);
+    const j = await this.http(`${NINJA}/poe2/api/economy/${unique ? 'stash/current/item' : 'exchange/current'}/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(type)}`, { fresh: true });
+    if (unique) return this.uniquePrices(j);
     const names = new Map((j.items || []).map((i) => [i.id, i]));
     const lines = {};
     for (const l of j.lines || []) {
@@ -496,6 +504,26 @@ class TradeClient {
     const unpriced = {};
     for (const [id, it] of names) if (!lines[id]) unpriced[id] = { name: it.name || id, image: it.image || '' };
     return { rates: j.core?.rates || {}, primary, lines, unpriced, at: Date.now() };
+  }
+
+  // The same unique has one line per base it sells on.
+  uniquePrices(j) {
+    const lines = {};
+    for (const l of j.lines || []) {
+      if (!(l.primaryValue > 0) || !l.name) continue;
+      lines[l.id] = {
+        name: l.name,
+        value: l.primaryValue,
+        change: l.sparkLine?.totalChange ?? null,
+        volume: null,
+        detailsId: l.detailsId || '',
+        image: l.icon || '',
+        spark: [],
+        base: l.baseType || '',
+        listings: l.listingCount || 0,
+      };
+    }
+    return { rates: j.core?.rates || {}, primary: j.core?.primary || 'divine', lines, unpriced: {}, at: Date.now() };
   }
 
   _entryWeight(entry) {

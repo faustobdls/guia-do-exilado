@@ -378,6 +378,7 @@ export const HELP_EN: HelpSection[] = [
           '**Highlights**: the top shows the items in the spotlight right now, along with the league choice.',
           '**Change**: each item shows its current value, a small chart and how much the price changed in the last 7 days.',
           '**Converter**: converts values between currencies, for example how many Exalted Orbs a Divine Orb is worth.',
+          '**Exalted or Chaos**: next to the league you choose the currency of the low prices. The price check and the stage value in My build use it too.',
         ],
       },
       { t: 'tip', text: '**Tip:** the search looks through every category at once.' },
@@ -415,6 +416,10 @@ export const HELP_EN: HelpSection[] = [
         text: '**One build:** the followed build is the same one the Upgrader, the gems and the tree ([[hk:passiveTree]]) use. If it has no Path of Building (Maxroll and most of Mobalytics), the Upgrader lists it as **no PoB** and cannot compare items with it.',
       },
       { t: 'goto', label: 'Open the Guides', route: '/guias' },
+      {
+        t: 'tip',
+        text: '**How much a stage costs:** in **My build**, the **Estimate value** button adds up the items of the stage. Uniques and Lineage gems (the Expedition ones too) come at once from poe.ninja. Each rare has a **Search** button that looks for similar items on the trade site; to search them all, one at a time, use the button at the top. It is an estimate.',
+      },
       { t: 'goto', label: 'Open My build', route: '/minha-build' },
     ],
   },

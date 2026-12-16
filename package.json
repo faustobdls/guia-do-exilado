@@ -67,6 +67,7 @@
     "test:security": "node --no-warnings scripts/test-security.mjs",
     "test:trade-auth": "node --no-warnings scripts/test-trade-auth.mjs",
     "test:div-rate": "node --no-warnings scripts/test-div-rate.mjs",
+    "test:stage-value": "node --no-warnings scripts/test-stage-value.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
     "craft:data": "node dataParser/import-poe2db-craft.mjs",

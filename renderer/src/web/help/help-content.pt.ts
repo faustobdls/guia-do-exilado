@@ -378,6 +378,7 @@ export const HELP_PT: HelpSection[] = [
           '**Destaques**: no topo aparecem os itens em destaque no momento, junto com a escolha da liga.',
           '**Variação**: cada item mostra o valor atual, um gráfico pequeno e quanto o preço mudou nos últimos 7 dias.',
           '**Conversor**: converte valores entre moedas, por exemplo quantos Exalted valem um Divine.',
+          '**Exalted ou Chaos**: ao lado da liga você escolhe a moeda dos preços baixos. Vale também para o price check e para o valor da etapa na Minha build.',
         ],
       },
       { t: 'tip', text: '**Dica:** a pesquisa procura em todas as categorias de uma vez.' },
@@ -415,6 +416,10 @@ export const HELP_PT: HelpSection[] = [
         text: '**Uma build só:** a build seguida é a mesma do Upgrader, das gemas e da árvore ([[hk:passiveTree]]). Se ela não tiver Path of Building (Maxroll e a maioria do Mobalytics), ela aparece na lista do Upgrader como **sem PoB** e não dá para comparar itens com ela.',
       },
       { t: 'goto', label: 'Abrir os Guias', route: '/guias' },
+      {
+        t: 'tip',
+        text: '**Quanto custa uma etapa:** em **Minha build**, o botão **Estimar valor** soma os itens da etapa. Únicos e gemas de Linhagem (as da Expedition também) saem na hora pelo poe.ninja. Cada raro tem o botão **Pesquisar**, que procura itens parecidos no site de trade; para pesquisar todos, um por vez, use o botão de cima. É uma estimativa.',
+      },
       { t: 'goto', label: 'Abrir Minha build', route: '/minha-build' },
     ],
   },

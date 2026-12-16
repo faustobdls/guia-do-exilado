@@ -12,6 +12,7 @@ import { FollowLibraryComponent } from './follow-library.component';
 import { FollowNotesComponent } from './follow-notes.component';
 import { FollowStagesComponent } from './follow-stages.component';
 import { previousStage } from './follow-stage';
+import { FollowValueComponent } from './value/follow-value.component';
 import { FollowTreeComponent } from './follow-tree.component';
 import { FollowService } from './follow.service';
 
@@ -19,7 +20,7 @@ const NINJA_CHARACTER = /^https:\/\/poe\.ninja\/poe2\/profile\/[^/]+\/[^/]+\/cha
 
 @Component({
   selector: 'app-follow-page',
-  imports: [TPipe, IconComponent, FollowStagesComponent, FollowGemsComponent, FollowDollComponent, FollowTreeComponent, FollowNotesComponent, FollowImportComponent, FollowHowtoComponent, FollowLibraryComponent],
+  imports: [TPipe, IconComponent, FollowStagesComponent, FollowGemsComponent, FollowDollComponent, FollowTreeComponent, FollowNotesComponent, FollowImportComponent, FollowHowtoComponent, FollowLibraryComponent, FollowValueComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './follow-page.component.html',
   styleUrl: './follow-page.component.scss',
