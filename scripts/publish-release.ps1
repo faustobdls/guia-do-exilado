@@ -16,8 +16,8 @@ if (-not (Test-Path $patternsFile)) { throw 'Crie scripts\.privacy-patterns.txt 
 $own = @(Get-Content $patternsFile -Encoding UTF8 | Where-Object { $_.Trim() })
 if (-not $own.Count) { throw 'scripts\.privacy-patterns.txt esta vazio.' }
 $patterns = $own + @('C:\Users', 'C:/Users')
-function Assert-NoPrivate([string]$text, [string]$where) {
-  foreach ($p in $patterns) {
+function Assert-NoPrivate([string]$text, [string]$where, [string[]]$terms = $patterns) {
+  foreach ($p in $terms) {
     if ($text.IndexOf($p.Trim(), [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "Dado pessoal encontrado em $where (ver .privacy-patterns.txt)." }
   }
 }
@@ -29,7 +29,9 @@ Assert-NoPrivate ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($asarP
 $unpacked = Join-Path $resources 'app.asar.unpacked'
 if (Test-Path -LiteralPath $unpacked) {
   Get-ChildItem -LiteralPath $unpacked -Recurse -File | ForEach-Object {
-    Assert-NoPrivate ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($_.FullName))) $_.Name
+    # Third-party binaries carry their own build paths (koffi.node: C:\Users\windows\...): only the author's terms count there.
+    $terms = if ($_.Extension -in '.node', '.dll', '.exe') { $own } else { $patterns }
+    Assert-NoPrivate ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($_.FullName))) $_.Name $terms
   }
 }
 
@@ -56,8 +58,9 @@ $files = @(
   @{ Path = "release\Guia do Exilado-$version-instalador.exe"; Name = "Guia-do-Exilado-$version-instalador.exe" }
 )
 $asarTime = (Get-Item -LiteralPath $asarPath).LastWriteTime
-$headTime = [DateTimeOffset]::FromUnixTimeSeconds([long](git log -1 --format=%ct HEAD)).LocalDateTime
-if ($asarTime -lt $headTime) { throw 'O pacote e mais antigo que o ultimo commit: rode npm run dist de novo.' }
+# Last commit that changed what goes into the package (scripts, data importers and docs stay out of it).
+$appTime = [DateTimeOffset]::FromUnixTimeSeconds([long](git log -1 --format=%ct HEAD -- . ':!scripts' ':!dataParser' ':!docs' ':!.github' ':!*.md')).LocalDateTime
+if ($asarTime -lt $appTime) { throw 'O pacote e mais antigo que o ultimo commit do app: rode npm run dist de novo.' }
 foreach ($f in $files) {
   if (-not (Test-Path -LiteralPath $f.Path)) { throw "Arquivo nao encontrado: $($f.Path)" }
   $item = Get-Item -LiteralPath $f.Path
