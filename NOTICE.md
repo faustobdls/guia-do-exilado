@@ -5,6 +5,7 @@
 - [poe.re](https://github.com/veiset/poe.re)
 - [ExileLens](https://github.com/arewoz/ExileLens)
 - [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
+- [RePoE](https://github.com/repoe-fork/repoe-fork)
 
 ## Exile-UI (MIT)
 

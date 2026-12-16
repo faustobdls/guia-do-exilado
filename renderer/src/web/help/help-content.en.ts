@@ -425,6 +425,10 @@ export const HELP_EN: HelpSection[] = [
         t: 'tip',
         text: '**How much a stage costs:** in **My build**, the **Estimate value** button adds up the items of the stage. Uniques and Lineage gems (the Expedition ones too) come at once from poe.ninja. Each rare has a **Search** button that looks for similar items on the trade site; to search them all, one at a time, use the button at the top. It is an estimate.',
       },
+      {
+        t: 'tip',
+        text: '**The stage inside the game:** in **My build**, the **Use in game** button writes the open stage to the Path of Exile 2 folder, in the format of the game\'s build planner. It shows the tree, gems and gear of the stage. Writing again updates the same file and leaves the other builds in the folder alone.',
+      },
       { t: 'goto', label: 'Open My build', route: '/minha-build' },
     ],
   },

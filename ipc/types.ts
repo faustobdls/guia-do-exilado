@@ -974,8 +974,17 @@ export interface ExiladoStashApi {
 }
 
 // --- slot: follow --- (followed build: the Minha build tab, the Alt+B card #/follow and the stage notice #/notice)
-export type FollowErrorCode = 'empty' | 'unsupported' | 'network' | 'blocked' | 'not-found' | 'invalid' | 'cancelled' | 'wait' | 'no-pob' | 'full';
+export type FollowErrorCode = 'empty' | 'unsupported' | 'network' | 'blocked' | 'not-found' | 'invalid' | 'cancelled' | 'wait' | 'no-pob' | 'full' | 'no-game' | 'not-saved' | 'no-stage';
 export type FollowReply<T> = { ok: true; data: T } | { ok: false; code: FollowErrorCode; error: string };
+
+// A stage written as a Build Planner file. missing = points of an older tree and gem names that could not go in it.
+export interface FollowBuildFile {
+  fileName: string;
+  // Name in the game's list.
+  name: string;
+  counts: { passives: number; skills: number; items: number };
+  missing: { passives: number; gems: string[] };
+}
 
 // What the main window sends to the Alt+B card: the whole build so Q/E can browse, plus the stage for the current level.
 export interface FollowCardState {
@@ -1035,6 +1044,10 @@ export interface ExiladoFollowApi {
   moveBuild(id: string, character: string): Promise<FollowReply<FollowLibrary>>;
   // profileId = Upgrader build made by this import, to delete with it ('' = keep).
   deleteBuild(id: string): Promise<FollowReply<{ library: FollowLibrary; profileId: string }>>;
+  // Main window: a stage of the followed build goes to the game's BuildPlanner folder; written again, it replaces the same file.
+  saveBuildFile(stageId: string, title: string): Promise<FollowReply<FollowBuildFile>>;
+  // Opens the folder with the last file written.
+  showBuildFile(): Promise<FollowReply<boolean>>;
   onLibrary(cb: (library: FollowLibrary) => void): Unsub;
   stop(): Promise<void>;
   onChanged(cb: (build: FollowBuild | null) => void): Unsub;
