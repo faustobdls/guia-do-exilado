@@ -20,6 +20,8 @@ const MAX_WAITS = 12;
 // Prices of rare items move slowly next to the size of the estimate; the same item in another stage reuses its answer.
 const KEEP_MS = 30 * 60 * 1000;
 const PAGE = 10;
+// The site answers 502 for a second now and then: the same request goes again after these pauses.
+const GLITCH_PAUSES_MS = [1500, 4000];
 
 export interface StageEstimate {
   at: number;
@@ -248,12 +250,18 @@ export class StageValueService {
   }
 
   // Waits when the site asks to; null = stopped by the player.
-  private async inTurn<T extends { ok: true } | { ok: false; error: string; retry?: number; code?: string }>(call: () => Promise<T>, alive: () => boolean, waiting: (s: number) => void): Promise<T | null> {
+  private async inTurn<T extends { ok: true } | { ok: false; error: string; retry?: number; status?: number; code?: string }>(call: () => Promise<T>, alive: () => boolean, waiting: (s: number) => void): Promise<T | null> {
+    let glitches = 0;
     for (let waits = 0; alive(); waits++) {
       const r = await call();
       if (r.ok) return r;
       if (r.code === 'blocked') throw new SearchStop(r.error, true);
       const retry = r.retry ?? 0;
+      if (!retry && (r.status ?? 0) >= 500 && glitches < GLITCH_PAUSES_MS.length) {
+        const pause = GLITCH_PAUSES_MS[glitches++];
+        await new Promise((done) => setTimeout(done, pause));
+        continue;
+      }
       if (!retry) return r;
       if (retry > MAX_WAIT_S || waits >= MAX_WAITS) throw new SearchStop(r.error);
       for (let left = retry; left > 0 && alive(); left--) {
