@@ -4,7 +4,7 @@ import type { CraftRow } from '../../craft/craft-types';
 import { buildPlan } from '../filters/create-plan';
 import type { AnyOfOption, PricePlan, StatFilter } from '../filters/interfaces';
 import { canonicalClass } from '../filters/item-classes';
-import { lineText, typesFor, value } from '../filters/util';
+import { avgRange, lineText, num, typesFor, value } from '../filters/util';
 import type { PriceDataService } from '../trade/price-data.service';
 import type { StatContext } from '../trade/stat-match';
 
@@ -166,16 +166,83 @@ export function optionsFor(slot: SwapSlot, slots: readonly SwapSlot[], all: Reco
     .sort((a, b) => Number(b.same) - Number(a.same));
 }
 
-const DEFENCE = '(?:armour|evasion(?: rating)?|energy shield)';
-const ARMOUR_LOCAL = new RegExp(`^(?:\\+?[\\d.]+ to (?:maximum )?|[\\d.]+% increased )${DEFENCE}(?:(?:,| and) ${DEFENCE})*$`, 'i');
-// Only what the checked DPS and Spirit filters count: spell damage and critical hits are searched as mods.
-const WEAPON_LOCAL = /^(?:[\d.]+% increased physical damage|adds .+ (?:physical|fire|cold|lightning|chaos) damage|[\d.]+% increased attack speed|[\d.]+% increased spirit|\+?[\d.]+ to spirit)$/i;
+const NUM = '([\\d.]+)';
+const incOf = (what: string): RegExp => new RegExp(`^${NUM}% increased (?:${what})$`, 'i');
+const flatOf = (what: string): RegExp => new RegExp(`^\\+?${NUM} to (?:${what})$`, 'i');
 
-/** Lines already counted in the numbers of the piece (its defences, DPS): the search uses one or the other. */
-function feedsProps(line: ModPart[], plan: PricePlan): boolean {
-  const cat = plan.category ?? '';
-  const re = cat.startsWith('armour.') ? ARMOUR_LOCAL : cat.startsWith('weapon.') ? WEAPON_LOCAL : null;
-  return !!re && plan.category !== 'armour.quiver' && re.test(lineText(line).trim());
+interface Measure {
+  prop: RegExp;
+  inc: RegExp;
+  flat: RegExp;
+  /** Quality counts together with the "% increased". */
+  quality: boolean;
+}
+
+// Numbers of the piece the search checks by default (defences, DPS, Spirit) and the mods of the piece that make them.
+const ARMOUR_MEASURES: Measure[] = [
+  { prop: /^Armour$/, inc: incOf('Armour|Armour and Evasion(?: Rating)?|Armour and Energy Shield|Armour, Evasion(?: Rating)? and Energy Shield'), flat: flatOf('Armour'), quality: true },
+  { prop: /^Evasion( Rating)?$/, inc: incOf('Evasion(?: Rating)?|Armour and Evasion(?: Rating)?|Evasion(?: Rating)? and Energy Shield|Armour, Evasion(?: Rating)? and Energy Shield'), flat: flatOf('Evasion(?: Rating)?'), quality: true },
+  { prop: /^Energy Shield$/, inc: incOf('(?:maximum )?Energy Shield|Armour and Energy Shield|Evasion(?: Rating)? and Energy Shield|Armour, Evasion(?: Rating)? and Energy Shield'), flat: flatOf('(?:maximum )?Energy Shield'), quality: true },
+  { prop: /^Spirit$/, inc: incOf('Spirit'), flat: flatOf('Spirit'), quality: false },
+];
+const WEAPON_MEASURES: Measure[] = [
+  { prop: /^Physical Damage$/, inc: incOf('Physical Damage'), flat: /^Adds ([\d.]+) to ([\d.]+) Physical Damage$/i, quality: true },
+  { prop: /^Attacks per Second$/, inc: incOf('Attack Speed'), flat: /^(?!)/, quality: false },
+  { prop: /^Spirit$/, inc: incOf('Spirit'), flat: flatOf('Spirit'), quality: false },
+];
+const ELEMENT_FLAT = /^Adds ([\d.]+) to ([\d.]+) (?:Fire|Cold|Lightning) Damage$/i;
+const ELEMENT_PROP = /^(Elemental|Fire|Cold|Lightning) Damage$/;
+
+function measuresOf(item: ParsedItem, category: string): Measure[] {
+  const list = category === 'armour.quiver' ? [] : category.startsWith('armour.') ? ARMOUR_MEASURES : category.startsWith('weapon.') ? WEAPON_MEASURES : [];
+  return list.filter((m) => item.properties.some((p) => m.prop.test(p.label)));
+}
+
+const linesOf = (mods: readonly ItemMod[]): string[] => mods.flatMap((m) => m.lines.map((l) => lineText(l).trim()));
+
+// "5" or the middle of "Adds 5 to 11".
+function total(lines: readonly string[], re: RegExp): number {
+  let sum = 0;
+  for (const l of lines) {
+    const m = re.exec(l);
+    if (m) sum += m[2] === undefined ? Number(m[1]) : (Number(m[1]) + Number(m[2])) / 2;
+  }
+  return sum;
+}
+
+const hasDps = (item: ParsedItem, category: string): boolean => category.startsWith('weapon.') && item.properties.some((p) => /^Attacks per Second$/.test(p.label));
+
+/** Lines already counted in the numbers of the piece: the search asks for the number instead. */
+function feedsProps(line: ModPart[], item: ParsedItem, category: string): boolean {
+  const text = lineText(line).trim();
+  return measuresOf(item, category).some((m) => m.inc.test(text) || m.flat.test(text)) || (hasDps(item, category) && ELEMENT_FLAT.test(text));
+}
+
+/** The numbers of the piece with other mods. Same sum as the simulated quality: (base + added) × (1 + quality + increased). */
+export function remeasure(item: ParsedItem, mods: ItemMod[], category: string): ParsedItem {
+  const before = linesOf(item.mods);
+  const after = linesOf(mods);
+  const measures = measuresOf(item, category);
+  let properties = item.properties.map((p) => {
+    const m = measures.find((x) => x.prop.test(p.label));
+    if (!m) return p;
+    const ranged = /\d\s*[-–]\s*\d/.test(p.value);
+    const v = ranged ? avgRange(p.value) : num(p.value);
+    const q = m.quality ? (item.quality ?? 0) : 0;
+    const [inc, inc2, flat, flat2] = [total(before, m.inc), total(after, m.inc), total(before, m.flat), total(after, m.flat)];
+    if (!v || (inc === inc2 && flat === flat2)) return p;
+    const n = Math.max(0, v / (1 + (q + inc) / 100) - flat + flat2) * (1 + (q + inc2) / 100);
+    const shown = n.toFixed(ranged || m.prop.test('Attacks per Second') ? 2 : 0);
+    return { ...p, value: ranged ? `${shown}-${shown}` : shown };
+  });
+  const delta = hasDps(item, category) ? total(after, ELEMENT_FLAT) - total(before, ELEMENT_FLAT) : 0;
+  if (delta) {
+    const old = item.properties.filter((p) => ELEMENT_PROP.test(p.label));
+    const all = old.filter((p) => p.label === 'Elemental Damage');
+    const now = Math.max(0, (all.length ? all : old).reduce((a, p) => a + avgRange(p.value), 0) + delta).toFixed(2);
+    properties = [...properties.filter((p) => !ELEMENT_PROP.test(p.label)), { label: 'Elemental Damage', value: `${now}-${now}` }];
+  }
+  return { ...item, mods, properties };
 }
 
 /**
@@ -186,41 +253,33 @@ export function swapPlan(item: ParsedItem, base: PricePlan, slots: readonly Swap
   const replaced = new Map<ItemMod, ItemMod | null>();
   const added: ItemMod[] = [];
   const anyOf: StatFilter[] = [];
-  const changed: ModPart[][][] = [];
   const floors = new Map<string, number>();
   for (const slot of slots) {
     const picked = picks.get(slot.index);
     if (!picked?.length) continue;
-    if (slot.mod) {
-      replaced.set(slot.mod, null);
-      changed.push(slot.mod.lines);
-    }
+    if (slot.mod) replaced.set(slot.mod, null);
     if (keptOnly) continue;
     if (picked.length > 1) {
-      for (const p of picked) changed.push(p.tier.lines);
       const options = picked.map((p) => p.tier.stats[0]);
       anyOf.push({ key: 'swap:' + slot.index, kind: 'stat', tradeId: '', tag: 'explicit', text: picked.map((p) => p.tier.en.replace(RANGE, '$1')).join(' / '), value: null, enabled: true, min: null, max: null, anyOf: options });
       continue;
     }
     const { option, tier } = picked[0];
     const mod: ItemMod = { kind: option.side, tier: tier.tier, lines: tier.lines };
-    changed.push(tier.lines);
     for (const s of tier.stats) if (s.min !== null) floors.set(s.ids[0], s.min);
     if (slot.mod) replaced.set(slot.mod, mod);
     else added.push(mod);
   }
   const mods = [...item.mods.flatMap((m) => (replaced.has(m) ? (replaced.get(m) ?? []) : m)), ...added];
-  const next = buildPlan({ ...item, mods }, data, range);
-  // The defences and the DPS were measured with the old mods: when one of them changes, each mod is searched by itself.
-  const measured = !changed.some((lines) => lines.some((l) => feedsProps(l, next)));
+  const category = base.category ?? '';
+  const next = buildPlan(remeasure(item, mods, category), data, range);
   const affixes = new Set<string>();
   for (const m of mods) {
-    const lines = sideOf(m) ? m.lines.filter((l) => !measured || !feedsProps(l, next)) : [];
+    const lines = sideOf(m) ? m.lines.filter((l) => !feedsProps(l, item, category)) : [];
     for (const s of matchLines(lines, item, data, m) ?? []) affixes.add(s.ids[0]);
   }
   const stats = next.stats.map((s) => {
-    if (s.kind === 'prop') return measured ? s : { ...s, enabled: false };
-    if (s.tag === 'pseudo' || s.hidden || !affixes.has(s.tradeId)) return s;
+    if (s.kind === 'prop' || s.tag === 'pseudo' || s.hidden || !affixes.has(s.tradeId)) return s;
     const floor = floors.get(s.tradeId);
     // A picked tier is searched from its lowest roll up.
     return { ...s, enabled: true, ...(floor !== undefined && s.value === floor ? { min: floor } : {}) };

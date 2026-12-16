@@ -7,6 +7,9 @@ import { PriceDataService } from '../trade/price-data.service';
 import { PriceService } from '../trade/price.service';
 import { LOOSEN_MAX, LOOSEN_STEP, canSwap, craftSlug, loosen, optionsFor, swapOptions, swapPlan, swapSlots, type Side, type SwapOption, type SwapPick, type SwapSlot, type SwapTier } from './mod-swap';
 
+const MAX_WAITS = 2;
+const MAX_WAIT_S = 20;
+
 interface Original {
   plan: PricePlan;
   listing: Listing;
@@ -161,14 +164,26 @@ export class ModSwapState {
         this.keptPrice.set(null);
         // With nothing left to ask for, the price would be of any item of the class.
         if (kept.stats.some((s) => s.enabled)) {
-          await this.svc.run(kept, listing);
+          await this.ask(kept, listing, my);
           if (my !== this.seq || this.svc.error()) return;
           this.keptPrice.set({ key, filters: filtersKey(kept, listing), league, total: this.svc.total(), estimate: estimateOf(this.svc.listings(), this.svc.total()) });
         }
       }
-      await this.svc.run(next, listing);
+      await this.ask(next, listing, my);
     } finally {
       if (my === this.seq) this.running.set(false);
+    }
+  }
+
+  // A swap is two searches in a row: a short wait asked by the site is waited for here instead of ending in an error.
+  private async ask(plan: PricePlan, listing: Listing, my: number): Promise<void> {
+    await this.svc.run(plan, listing);
+    for (let i = 0; i < MAX_WAITS; i++) {
+      const wait = this.svc.retry();
+      if (my !== this.seq || !this.svc.error() || !wait || wait > MAX_WAIT_S) return;
+      await new Promise((r) => setTimeout(r, (wait + 1) * 1000));
+      if (my !== this.seq) return;
+      await this.svc.run(plan, listing);
     }
   }
 

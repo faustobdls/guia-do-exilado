@@ -142,25 +142,44 @@ else {
       assert.ok(o, `${name}: sem opção ${re}`);
       return S.swapPlan(it, buildPlan(it, data, RANGE), s, new Map([[slot.index, [{ option: o, tier: o.tiers[0] }]]]), data, RANGE, kept);
     };
-    return { at, go };
+    return { at, go, item: it, plan: buildPlan(it, data, RANGE) };
   };
 
-  test('arco: trocar um mod que não é de dano mantém o DPS e não repete os mods dele', () => {
-    const { at, go } = real('obliterator-bow.txt');
-    const p = go(at(/Level of all/), /Attack Speed|Dexterity/);
-    const speed = p.stats.some((s) => s.key === '#% increased attack speed');
-    assert.equal(p.stats.find((s) => s.propKey === 'dps').enabled, !speed);
-    if (!speed) assert.ok(!p.stats.some((s) => s.enabled && /increased Physical Damage/.test(s.text)));
+  const dps = (p) => p.stats.find((s) => s.propKey === 'dps');
+
+  test('arco: velocidade de ataque nova entra no DPS e não vira mod exigido', () => {
+    const { at, go, plan } = real('obliterator-bow.txt');
+    const p = go(at(/Level of all/), /Attack Speed/);
+    const k = 1 + 17 / 100;
+    assert.ok(Math.abs(dps(p).value / dps(plan).value - k) < 0.01, `${dps(plan).value} -> ${dps(p).value}`);
+    assert.ok(dps(p).enabled);
+    assert.ok(!p.stats.some((s) => s.enabled && /Attack Speed|increased Physical Damage|Fire Damage|Lightning Damage/.test(s.text)));
     assert.ok(p.stats.some((s) => s.enabled && /Critical Damage Bonus/.test(s.text)), 'crítico não está no DPS');
   });
 
-  test('arco: trocar um mod de dano desliga o DPS antigo e exige os mods um a um', () => {
-    const { at, go } = real('obliterator-bow.txt');
-    const p = go(at(/Lightning Damage/), /Cold Damage/);
-    assert.ok(p.stats.filter((s) => s.kind === 'prop').every((s) => !s.enabled));
-    for (const re of [/increased Physical Damage/, /Fire Damage/, /Cold Damage/, /Critical Damage Bonus/]) assert.ok(p.stats.some((s) => s.enabled && re.test(s.text)), String(re));
+  test('arco: tirar um mod de dano baixa o DPS usado na comparação', () => {
+    const { at, go, plan } = real('obliterator-bow.txt');
     const kept = go(at(/Lightning Damage/), /Cold Damage/, true);
-    assert.ok(kept.stats.filter((s) => s.kind === 'prop').every((s) => !s.enabled), 'a comparação usa a mesma regra');
+    const aps = plan.stats.find((s) => s.propKey === 'aps').value;
+    assert.ok(Math.abs(dps(plan).value - dps(kept).value - ((10 + 228) / 2) * aps) < 1, `${dps(plan).value} -> ${dps(kept).value}`);
+    const swapped = go(at(/Lightning Damage/), /Cold Damage/);
+    assert.ok(dps(swapped).value > dps(kept).value);
+  });
+
+  test('dano físico: tirar e pôr o mesmo mod volta ao mesmo número', () => {
+    const { item } = real('obsidian-dagger-ambush-bleed.txt');
+    const without = S.remeasure(item, item.mods.filter((m) => !/increased Physical/.test(JSON.stringify(m.lines))), 'weapon.dagger');
+    const back = S.remeasure(without, item.mods, 'weapon.dagger');
+    const phys = (i) => i.properties.find((x) => x.label === 'Physical Damage').value.match(/[\d.]+/g).slice(0, 2).map(Number).reduce((a, b) => a + b, 0) / 2;
+    assert.ok(phys(without) < phys(item));
+    assert.ok(Math.abs(phys(back) - phys(item)) < 0.05, `${phys(item)} ${phys(back)}`);
+    assert.equal(S.remeasure(item, item.mods, 'weapon.dagger').properties.length, item.properties.length);
+  });
+
+  test('foco: trocar o mod de escudo muda a defesa pedida', () => {
+    const { at, go, plan } = real('oracular-focus-more-spell-damage.txt');
+    const es = (p) => p.stats.find((s) => s.propKey === 'es').value;
+    assert.ok(es(go(at(/increased Energy Shield/), /Fire Damage|Spell Damage|Mana/, true)) < es(plan));
   });
 
   test('foco: a defesa fica e o dano de magia é exigido como mod', () => {
