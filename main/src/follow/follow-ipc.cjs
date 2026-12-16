@@ -3,7 +3,7 @@
 // The followed build is also the Upgrader build: its PoB file (when it has one) is the one the Upgrader, Caps and Alt+T read.
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, shell } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
@@ -12,6 +12,7 @@ const { pobXmlOf, withPobXml } = require('./pob-follow.cjs');
 const followPob = require('./follow-pob.cjs');
 // Loaded on use: it needs a running Electron app, and this module also loads in plain Node checks.
 const overlays = () => require('../windowing/overlays.cjs');
+const buildFile = require('./build-file.cjs');
 const store = require('./follow-store.cjs');
 const library = require('./follow-library.cjs');
 const { importBuild, silentDeps } = require('./follow-import.cjs');
@@ -31,6 +32,7 @@ let importing = false;
 let lastRefresh = 0;
 let pobDir = '';
 let watched = '';
+let lastBuildFile = '';
 // Bumped by stop: an import that was already running does not bring the build back.
 let generation = 0;
 
@@ -372,6 +374,33 @@ function setStageSkip(stageId, skipped) {
   return next;
 }
 
+// The stage on screen as a Build Planner file in the game's folder. title = the name the page shows ("Etapa 2" when it has none).
+function saveBuildFile(stageId, title) {
+  const build = activeBuild();
+  const stage = build?.stages.find((s) => s.id === String(stageId ?? ''));
+  if (!stage) fail('not-found');
+  if (!stage.tree && !stage.groups.length && !stage.items.length) fail('no-stage');
+  const dir = require('../lootfilter/lootfilter-ipc.cjs').gameDir();
+  if (!dir) fail('no-game');
+  let saved;
+  try {
+    saved = buildFile.writeBuildFile(dir, build, stage, String(title ?? ''));
+  } catch (err) {
+    dlog('seguir build: arquivo do jogo não gravado', { code: err?.code || 'erro' });
+    fail('not-saved');
+  }
+  lastBuildFile = saved.path;
+  dlog('seguir build: arquivo do jogo gravado', { ...saved.counts, semId: saved.missing.passives, gemasFora: saved.missing.gems.length });
+  return { fileName: saved.fileName, name: saved.file.name, counts: saved.counts, missing: saved.missing };
+}
+
+function showBuildFile() {
+  if (!lastBuildFile) fail('not-found');
+  if (fs.existsSync(lastBuildFile)) shell.showItemInFolder(lastBuildFile);
+  else void shell.openPath(path.dirname(lastBuildFile));
+  return true;
+}
+
 // Another character on screen: its own followed build (or none) takes over everywhere.
 function showCharacter(follow) {
   if (!follow) fail('not-found');
@@ -486,6 +515,8 @@ function registerFollowIpc() {
   ipcMain.handle('follow:build-rename', fromMainOnly(renameBuild));
   ipcMain.handle('follow:build-move', fromMainOnly(moveBuild));
   ipcMain.handle('follow:build-delete', fromMainOnly(deleteBuild));
+  ipcMain.handle('follow:build-file', fromMainOnly(saveBuildFile));
+  ipcMain.handle('follow:build-file-show', fromMainOnly(showBuildFile));
   ipcMain.handle('follow:stop', (e) => {
     if (fromMain(e)) stop();
   });

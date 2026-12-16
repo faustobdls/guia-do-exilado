@@ -34,6 +34,15 @@ const MESSAGES = {
   ],
   cancelled: ['Importação cancelada.', 'Import cancelled.'],
   wait: ['Espere alguns segundos para atualizar de novo.', 'Wait a few seconds to update again.'],
+  'no-game': [
+    'Não achei a pasta do Path of Exile 2 em Documentos. Abra o jogo uma vez e tente de novo.',
+    'Could not find the Path of Exile 2 folder in Documents. Open the game once and try again.',
+  ],
+  'not-saved': [
+    'Não deu para gravar o arquivo na pasta do jogo. Confira se o Windows ou o antivírus está bloqueando.',
+    'Could not write the file to the game folder. Check whether Windows or the antivirus is blocking it.',
+  ],
+  'no-stage': ['Esta etapa não tem nada para levar ao jogo.', 'This stage has nothing to take to the game.'],
   busy: [
     'Já tem uma build sendo importada. Espere ela terminar.',
     'A build is already being imported. Wait for it to finish.',
@@ -51,6 +60,9 @@ const CODES = new Set([
   'wait',
   'no-pob',
   'full',
+  'no-game',
+  'not-saved',
+  'no-stage',
 ]);
 
 class FollowError extends Error {

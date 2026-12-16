@@ -179,6 +179,8 @@ contextBridge.exposeInMainWorld('exilado', {
     renameBuild: (id, name) => ipcRenderer.invoke('follow:build-rename', String(id ?? ''), String(name ?? '')),
     moveBuild: (id, character) => ipcRenderer.invoke('follow:build-move', String(id ?? ''), String(character ?? '')),
     deleteBuild: (id) => ipcRenderer.invoke('follow:build-delete', String(id ?? '')),
+    saveBuildFile: (stageId, title) => ipcRenderer.invoke('follow:build-file', String(stageId ?? ''), String(title ?? '')),
+    showBuildFile: () => ipcRenderer.invoke('follow:build-file-show'),
     onLibrary: on('follow:library-changed'),
     stop: () => ipcRenderer.invoke('follow:stop'),
     onChanged: on('follow:changed'),

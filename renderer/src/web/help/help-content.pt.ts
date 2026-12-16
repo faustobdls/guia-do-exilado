@@ -420,6 +420,10 @@ export const HELP_PT: HelpSection[] = [
         t: 'tip',
         text: '**Quanto custa uma etapa:** em **Minha build**, o botão **Estimar valor** soma os itens da etapa. Únicos e gemas de Linhagem (as da Expedition também) saem na hora pelo poe.ninja. Cada raro tem o botão **Pesquisar**, que procura itens parecidos no site de trade; para pesquisar todos, um por vez, use o botão de cima. É uma estimativa.',
       },
+      {
+        t: 'tip',
+        text: '**A etapa dentro do jogo:** em **Minha build**, o botão **Usar no jogo** grava a etapa aberta na pasta do Path of Exile 2, no formato do guia de builds do jogo. Ele mostra a árvore, as gemas e os equipamentos da etapa. Gravar de novo atualiza o mesmo arquivo, sem mexer nas outras builds da pasta.',
+      },
       { t: 'goto', label: 'Abrir Minha build', route: '/minha-build' },
     ],
   },

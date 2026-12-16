@@ -285,6 +285,12 @@ function browserFallback(): ExiladoBridge {
           lib = { ...lib, builds: lib.builds.filter((b) => b.id !== id) };
           return { ok: true as const, data: { library: show(lib.character).data, profileId: '' } };
         },
+        saveBuildFile: async (_stageId, title) => {
+          await new Promise((r) => setTimeout(r, IMPORT_DELAY_MS));
+          const name = `${title} - ${build?.name ?? ''}`;
+          return { ok: true as const, data: { fileName: `Guia do Exilado - ${name} (a1b2c3).build`, name, counts: { passives: 113, skills: 8, items: 13 }, missing: { passives: 5, gems: [] } } };
+        },
+        showBuildFile: async () => ({ ok: true as const, data: true }),
         onLibrary: (cb) => {
           libraryChanged = cb;
           return () => {};

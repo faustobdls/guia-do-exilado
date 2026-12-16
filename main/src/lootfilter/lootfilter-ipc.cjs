@@ -290,4 +290,4 @@ function registerLootfilterIpc() {
   ipcMain.handle('lootfilter:fetch-update', call(fetchUpdate));
 }
 
-Object.assign(exports, { registerLootfilterIpc });
+Object.assign(exports, { registerLootfilterIpc, gameDir });

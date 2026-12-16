@@ -4,6 +4,7 @@ import { I18n, TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
 import { BuildsService } from '../builds.service';
 import { FollowDollComponent } from './follow-doll.component';
+import { FollowGameFileComponent } from './game-file/follow-game-file.component';
 import { FollowGemsComponent } from './follow-gems.component';
 import { FollowHowtoComponent } from './follow-howto.component';
 import { FollowImportComponent } from './follow-import.component';
@@ -20,7 +21,7 @@ const NINJA_CHARACTER = /^https:\/\/poe\.ninja\/poe2\/profile\/[^/]+\/[^/]+\/cha
 
 @Component({
   selector: 'app-follow-page',
-  imports: [TPipe, IconComponent, FollowStagesComponent, FollowGemsComponent, FollowDollComponent, FollowTreeComponent, FollowNotesComponent, FollowImportComponent, FollowHowtoComponent, FollowLibraryComponent, FollowValueComponent],
+  imports: [TPipe, IconComponent, FollowStagesComponent, FollowGemsComponent, FollowDollComponent, FollowTreeComponent, FollowNotesComponent, FollowImportComponent, FollowHowtoComponent, FollowLibraryComponent, FollowValueComponent, FollowGameFileComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './follow-page.component.html',
   styleUrl: './follow-page.component.scss',

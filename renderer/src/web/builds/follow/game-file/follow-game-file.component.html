@@ -1,0 +1,27 @@
+<div class="sum" aria-live="polite">
+  @if (state().saved; as f) {
+    <span class="lb"><app-icon name="circleCheck" [size]="16" /> {{ 'follow.file.done' | t: { name: f.name } }}</span>
+    <span class="note">{{ 'follow.file.doneHint' | t: { passives: f.counts.passives, skills: f.counts.skills, items: f.counts.items } }}</span>
+    @if (f.missing.passives) {
+      <span class="note">{{ passivesOut(f.missing.passives) }}</span>
+    }
+    @if (gemsOut()) {
+      <span class="note">{{ 'follow.file.gems' | t: { names: gemsOut() } }}</span>
+    }
+  } @else {
+    <span class="lb">{{ 'follow.file.ask' | t }}</span>
+    @if (state().error) {
+      <span class="note err">{{ state().error }}</span>
+    } @else {
+      <span class="note">{{ 'follow.file.askHint' | t }}</span>
+    }
+  }
+</div>
+<div class="acts">
+  @if (state().saved) {
+    <button type="button" class="btn ghost small" (click)="show()"><app-icon name="folder" [size]="16" /> {{ 'follow.file.folder' | t }}</button>
+  }
+  <button type="button" class="btn small" [class.primary]="!state().saved" [disabled]="state().saving" (click)="save()">
+    <app-icon name="gamepad" [size]="16" /> {{ (state().saving ? 'follow.file.saving' : state().saved ? 'follow.file.again' : 'follow.file.button') | t }}
+  </button>
+</div>

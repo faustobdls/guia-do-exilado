@@ -78,6 +78,9 @@
             @if (s.items.length || hasGems()) {
               <app-follow-value [build]="b" [stage]="s" [title]="stageTitle()" />
             }
+            @if (s.items.length || hasGems() || s.tree?.nodes?.length) {
+              <app-follow-game-file [build]="b" [stage]="s" [title]="stageTitle()" />
+            }
             <div class="cols">
               @if (hasGems() || s.notes.trim()) {
                 <div class="col">
