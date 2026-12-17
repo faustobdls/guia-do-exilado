@@ -36,7 +36,16 @@
         <li [class.off]="r.status !== 'ok' && r.status !== 'ask'">
           <span class="art" aria-hidden="true">@if (r.icon) {<img [src]="r.icon" alt="" loading="lazy" />}</span>
           <span class="nm"><small>{{ r.label | t }}</small>{{ r.name }}</span>
-          <span class="how">{{ r.how }}</span>
+          <span class="how">
+            @if (r.how) {
+              <span class="ht">{{ r.how }}</span>
+            }
+            @if (r.canPick) {
+              <button type="button" class="mb" [class.on]="r.picked" [attr.aria-expanded]="r.modsOpen" [attr.aria-label]="('follow.value.pick' | t) + ': ' + r.name" (click)="toggleMods(r.index)">
+                <i aria-hidden="true" [class.up]="r.modsOpen">▾</i> {{ r.picked ? ('follow.value.picked' | t: { n: r.picked.length }) : ('follow.value.pick' | t) }}
+              </button>
+            }
+          </span>
           <span class="val">
             @if (r.status === 'ok') {
               <app-money [parts]="r.parts" />
@@ -52,6 +61,24 @@
             <button type="button" class="go" [title]="'follow.value.site' | t" [attr.aria-label]="('follow.value.site' | t) + ': ' + r.name" (click)="site(u)">↗</button>
           } @else {
             <span></span>
+          }
+          @if (r.modsOpen && mods(); as m) {
+            <div class="mods" role="group" [attr.aria-label]="('follow.value.pick' | t) + ': ' + r.name">
+              @for (s of m.list; track s.id) {
+                <label [class.no]="!s.on" [title]="s.last ? ('follow.value.pickLast' | t) : ''">
+                  <input type="checkbox" [checked]="s.on" [disabled]="m.busy || s.last" (change)="pick(r.index, m.ids, s.id)" /> {{ s.text }}
+                </label>
+              }
+              <p>
+                {{ (m.picked ? 'follow.value.pickOwn' : 'follow.value.pickAuto') | t }}
+                @if (m.unknown) {
+                  {{ 'follow.value.pickUnknown' | t: { n: m.unknown } }}
+                }
+                @if (m.picked && !m.busy) {
+                  <button type="button" class="mb" (click)="pick(r.index, m.ids, null)">{{ 'follow.value.pickAll' | t }}</button>
+                }
+              </p>
+            </div>
           }
         </li>
       }

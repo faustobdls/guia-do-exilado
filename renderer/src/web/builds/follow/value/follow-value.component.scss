@@ -94,6 +94,57 @@
 .val {
   text-align: right;
 }
+.ht {
+  margin-right: var(--space-sm);
+}
+.mb {
+  display: inline-flex;
+  margin-right: var(--space-xs);
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--copper-2);
+  cursor: pointer;
+  &:hover,
+  &.on {
+    color: var(--title);
+  }
+  i {
+    font-style: normal;
+  }
+  .up {
+    transform: rotate(180deg);
+  }
+}
+.mods {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 2px;
+  padding-bottom: var(--space-sm);
+  color: var(--text);
+  label {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+    padding: 2px 0;
+    cursor: pointer;
+  }
+  input {
+    accent-color: var(--copper-2);
+  }
+  .no {
+    color: var(--muted);
+  }
+  p {
+    margin: var(--space-xs) 0 0;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+}
 .go {
   padding: 0;
   border: none;

@@ -2,14 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import type { FollowBuild, FollowStage } from '../../../../../../ipc/models';
 import { bridge } from '../../../background/bridge';
 import { I18n, TPipe } from '../../../i18n/i18n';
+import { GameTextService } from '../../../price-check/game-text.service';
 import { IconComponent } from '../../../ui/icon.component';
 import { MoneyComponent } from './money.component';
 import { StageValueService } from './stage-value.service';
-import { ENOUGH_SELLERS, type ValueRow } from './stage-value';
+import { ENOUGH_SELLERS, modId, type ValueRow } from './stage-value';
 
 const labelOf = (slot: string): string => (slot === 'gem' ? 'eco.kind.LineageSupportGems' : `follow.slot.${slot.replace(/\d+$/, '')}`);
 
-// "Estimar valor": the poe.ninja prices at once; each rare item has its own search button.
+// "Estimar valor": the poe.ninja prices at once; each rare item has its own search button and the list of its mods to choose from.
 @Component({
   selector: 'app-follow-value',
   imports: [TPipe, IconComponent, MoneyComponent],
@@ -20,10 +21,13 @@ const labelOf = (slot: string): string => (slot === 'gem' ? 'eco.kind.LineageSup
 export class FollowValueComponent {
   protected readonly value = inject(StageValueService);
   private readonly i18n = inject(I18n);
+  private readonly game = inject(GameTextService);
   readonly build = input.required<FollowBuild>();
   readonly stage = input.required<FollowStage>();
   readonly title = input('');
   protected readonly open = signal(true);
+  // The item whose mods are open: one at a time.
+  private readonly openMods = signal<{ key: string; index: number } | null>(null);
 
   private readonly key = computed(() => this.value.key(this.build(), this.stage()));
   protected readonly estimate = computed(() => this.value.of(this.key()));
@@ -59,8 +63,29 @@ export class FollowValueComponent {
     const e = this.estimate();
     if (!e) return [];
     const now = e.running ? e.rows.findIndex((r) => r.status === 'pending') : -1;
-    const list = e.rows.map((r, index) => ({ ...r, index, label: labelOf(r.slot), parts: this.value.money(r.div, e.rates), how: this.how(r), searching: index === now }));
-    return this.total().ask ? list : list.sort((a, b) => b.div - a.div);
+    const shown = this.openMods();
+    const list = e.rows.map((r, index) => ({ ...r, index, canPick: !!this.value.wanted(r), picked: this.value.picked(r), modsOpen: shown?.key === this.key() && shown.index === index, label: labelOf(r.slot), parts: this.value.money(r.div, e.rates), how: this.how(r), searching: index === now }));
+    return e.rows.some((r) => (r.status === 'ask' || r.status === 'pending') && !r.changed) ? list : list.sort((a, b) => b.div - a.div);
+  });
+
+  // The list of the open item.
+  protected readonly mods = computed(() => {
+    const at = this.openMods();
+    const row = at?.key === this.key() ? this.estimate()?.rows[at.index] : undefined;
+    const wanted = row && this.value.wanted(row);
+    if (!row || !wanted) return null;
+    const picked = this.value.picked(row);
+    const ids = wanted.stats.map(modId);
+    return {
+      ids,
+      picked,
+      unknown: wanted.unknown,
+      busy: row.status === 'pending',
+      list: wanted.stats.map((s, i) => {
+        const on = !picked || picked.includes(ids[i]);
+        return { id: ids[i], text: this.game.filter(s), on, last: on && (picked ?? ids).length === 1 };
+      }),
+    };
   });
 
   private how(r: ValueRow): string {
@@ -76,6 +101,16 @@ export class FollowValueComponent {
 
   protected search(index: number | null): void {
     void this.value.search(this.key(), index);
+  }
+
+  protected toggleMods(index: number): void {
+    this.game.prepare();
+    const was = this.openMods();
+    this.openMods.set(was?.key === this.key() && was.index === index ? null : { key: this.key(), index });
+  }
+
+  protected pick(index: number, ids: readonly string[], id: string | null): void {
+    this.value.pick(this.key(), index, ids, id);
   }
 
   protected openCheck(): void {

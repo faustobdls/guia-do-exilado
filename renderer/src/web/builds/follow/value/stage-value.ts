@@ -184,6 +184,24 @@ export function wantedStats(item: FollowItem, itemClass: string, data: StatData)
 const KEY_MOD = /to level of all|to spirit|movement speed/i;
 export const isKeyMod = (s: Pick<StatFilter, 'text'>): boolean => KEY_MOD.test(s.text);
 
+// The same mod can come twice with different origins (rune and explicit).
+export const modId = (s: Pick<StatFilter, 'tag' | 'key'>): string => `${s.tag}:${s.key}`;
+
+// What the search asks for. Nothing chosen: every mod, and the tries drop some. Chosen by the player: exactly those, only the rolls go down.
+export function chosenStats(stats: readonly StatFilter[], picked: readonly string[] | null): { stats: StatFilter[]; steps: SearchStep[] } {
+  const own = picked ? stats.filter((s) => picked.includes(modId(s))) : [];
+  if (own.length) return { stats: own, steps: searchSteps(own.length, own.length) };
+  return { stats: [...stats], steps: searchSteps(stats.length, stats.filter(isKeyMod).length) };
+}
+
+// The choice after a click. Every mod on = back to the automatic search (null); the last one stays on.
+export function toggleMod(all: readonly string[], picked: readonly string[] | null, id: string): string[] | null {
+  const on = picked ?? all;
+  const next = all.filter((m) => (m === id ? !on.includes(m) : on.includes(m)));
+  if (!next.length) return picked ? [...picked] : null;
+  return next.length === all.length ? null : next;
+}
+
 // Each try asks for fewer mods (`count`, key ones included) with lower rolls: nobody sells a copy of the author's item.
 export interface SearchStep {
   count: number;
@@ -331,6 +349,8 @@ export interface ValueRow {
   sellers?: number;
   // The same search on the trade site.
   url?: string;
+  // Its mods were changed after it had a price: it keeps its place in the list until the new search.
+  changed?: boolean;
 }
 
 export function sumRows(rows: readonly ValueRow[]): { div: number; ask: number; missing: number } {
