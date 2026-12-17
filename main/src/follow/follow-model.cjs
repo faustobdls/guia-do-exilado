@@ -50,6 +50,11 @@ function levelHints(title) {
 const SLOT_ALIASES = {
   weapon: ['weapon 1', 'weapon', 'mainhand', 'main hand', 'weapon1'],
   offhand: ['weapon 2', 'offhand', 'off hand', 'weapon2', 'shield'],
+  // Second and third weapon sets (PoB: "Weapon 1 Swap", "Weapon 1 Set 3"; the third set is the Duelist's).
+  weapon2: ['weapon 1 swap', 'weapon swap', 'weapon set 2', 'mainhand 2'],
+  offhand2: ['weapon 2 swap', 'offhand swap', 'offhand 2', 'off hand 2'],
+  weapon3: ['weapon 1 set 3', 'weapon set 3', 'mainhand 3'],
+  offhand3: ['weapon 2 set 3', 'offhand 3', 'off hand 3'],
   helmet: ['helmet', 'helm'],
   body: ['body armour', 'body armor', 'body', 'chest'],
   gloves: ['gloves'],
@@ -61,7 +66,7 @@ const SLOT_ALIASES = {
   belt: ['belt'],
 };
 
-const SLOT_ORDER = ['weapon', 'offhand', 'helmet', 'body', 'gloves', 'boots', 'amulet', 'ring1', 'ring2', 'ring3', 'belt'];
+const SLOT_ORDER = ['weapon', 'offhand', 'weapon2', 'offhand2', 'weapon3', 'offhand3', 'helmet', 'body', 'gloves', 'boots', 'amulet', 'ring1', 'ring2', 'ring3', 'belt'];
 
 function slotOf(name) {
   const n = fold(name)
@@ -74,10 +79,10 @@ function slotOf(name) {
   return extra ? `${extra[1]}${extra[2]}` : null;
 }
 
-// Weapon set 1 and 2 points (they are in "nodes" too), kept only when present.
+// Weapon set 1, 2 and 3 points (they are in "nodes" too), kept only when present.
 function treeSets(t) {
   const out = {};
-  for (const k of ['set1', 'set2']) {
+  for (const k of ['set1', 'set2', 'set3']) {
     const ids = Array.isArray(t?.[k]) ? t[k].filter((n) => Number.isInteger(n) && n > 0) : [];
     if (ids.length) out[k] = ids;
   }

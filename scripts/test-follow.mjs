@@ -47,8 +47,35 @@ for (const [t, want] of Object.entries(hints)) same(model.levelHints(t), want, `
 same(model.cleanTitle('  Act 1 {1} '), 'Act 1', 'tira a marca {n} do título');
 
 // --- equipment slots from every source ---
-const slots = { 'Weapon 1': 'weapon', 'Weapon 2': 'offhand', 'Body Armour': 'body', 'Ring 2': 'ring2', mainHand: 'weapon', offHand: 'offhand', leftRing: 'ring1', rightRing: 'ring2', extraRing: 'ring3', 'Flask 1': 'flask1', charm2: 'charm2', 'Weapon 1 Swap': null, 'Arm 1': null };
+const slots = { 'Weapon 1': 'weapon', 'Weapon 2': 'offhand', 'Body Armour': 'body', 'Ring 2': 'ring2', mainHand: 'weapon', offHand: 'offhand', leftRing: 'ring1', rightRing: 'ring2', extraRing: 'ring3', 'Flask 1': 'flask1', charm2: 'charm2', 'Weapon 1 Swap': 'weapon2', 'Weapon 2 Swap': 'offhand2', 'Weapon 1 Set 3': 'weapon3', 'Weapon 2 Set 3': 'offhand3', 'Arm 1': null };
 for (const [name, want] of Object.entries(slots)) same(model.slotOf(name), want, `espaço "${name}"`);
+
+// --- three weapon sets (Duelist): PoB keeps set 2 in "Swap" slots and set 3 in "Set 3" slots ---
+{
+  const xml = `<PathOfBuilding2><Build level="90" className="Mercenary" ascendClassName="Duelist"/>
+<Tree activeSpec="1"><Spec title="Fim" treeVersion="0_4" classId="2" ascendClassId="3" nodes="10,11,12,13">
+<WeaponSet1 nodes="11"/><WeaponSet2 nodes="12"/><WeaponSet3 nodes="13"/></Spec></Tree>
+<Items activeItemSet="1">
+<Item id="1">Rarity: RARE
+Doom Edge
+Broadsword
++10 to Strength</Item>
+<Item id="2">Rarity: UNIQUE
+Brynhand's Mark
+Wooden Club</Item>
+<Item id="3">Rarity: RARE
+Storm Tip
+Spear
++5 to Dexterity</Item>
+<Item id="4">Rarity: NORMAL
+Buckler</Item>
+<ItemSet id="1" title="Fim"><Slot name="Weapon 1" itemId="1"/><Slot name="Weapon 1 Swap" itemId="2"/><Slot name="Weapon 1 Set 3" itemId="3"/><Slot name="Weapon 2 Set 3" itemId="4"/></ItemSet>
+</Items></PathOfBuilding2>`;
+  const b = pobFollow.buildFromPobXml(xml, { id: 'ws' });
+  const s = b.stages[0];
+  same(s.items.map((i) => [i.slot, i.name || i.base]), [['weapon', 'Doom Edge'], ['weapon2', "Brynhand's Mark"], ['weapon3', 'Storm Tip'], ['offhand3', 'Buckler']], 'PoB: armas dos três conjuntos');
+  same([s.tree.set1, s.tree.set2, s.tree.set3], [[11], [12], [13]], 'PoB: pontos dos três conjuntos de arma');
+}
 
 // --- makeStage / makeBuild ---
 const s1 = model.makeStage({ id: 1, title: 'Do 15 ao 30', groups: [{ label: '', enabled: true, gems: [] }], items: [{ slot: 'belt', name: '' }] });

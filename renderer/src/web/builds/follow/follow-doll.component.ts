@@ -10,6 +10,8 @@ import { ItemBoxComponent } from '../../price-check/trade/item-box.component';
 interface SlotView {
   slot: string;
   area: string;
+  // Weapon set of a weapon slot (1-3), 0 for the rest.
+  set: number;
   label: string;
   icon: string;
   fallback: string;
@@ -92,6 +94,11 @@ const BASE_ICON: readonly [RegExp, string][] = [
 const itemKey = (i: FollowItem) => i.name || i.mods.join('|');
 
 const kindOf = (slot: string) => slot.replace(/\d+$/, '').replace(/^ring$/, 'ring1');
+// weapon2/offhand2 = weapon set 2, weapon3/offhand3 = weapon set 3 (Duelist); 0 = not a weapon slot.
+const weaponSetOf = (slot: string): number => {
+  const m = /^(?:weapon|offhand)([23]?)$/.exec(slot);
+  return m ? Number(m[1] || 1) : 0;
+};
 const labelOf = (kind: string) => `follow.slot.${kind.startsWith('ring') ? 'ring' : kind}`;
 
 @Component({
@@ -108,6 +115,13 @@ export class FollowDollComponent {
   readonly stage = input.required<FollowStage>();
   readonly prev = input<FollowStage | null>(null);
   readonly title = input('');
+  // Weapon set shown in the weapon slots, like the game's swap (kept when the stage changes, if it has it).
+  private readonly pickedSet = signal(1);
+  protected readonly sets = computed(() => {
+    const have = new Set(this.stage().items.map((i) => weaponSetOf(i.slot)).filter((n) => n > 0));
+    return have.size > 1 || [...have].some((n) => n > 1) ? [1, 2, 3].filter((n) => n === 1 || have.has(n)) : [];
+  });
+  protected readonly weaponSet = computed(() => (this.sets().includes(this.pickedSet()) ? this.pickedSet() : 1));
   // Like the game: the item box shows while the mouse (or keyboard focus) is on the slot.
   protected readonly tip = signal<TipView | null>(null);
   // Drawn by the same box as the price check eye.
@@ -124,9 +138,12 @@ export class FollowDollComponent {
     return this.stage().items.map((item) => {
       const kind = kindOf(item.slot);
       const shown = followRarity(item);
+      const set = weaponSetOf(item.slot);
       return {
         slot: item.slot,
-        area: AREA[item.slot] ?? '',
+        // A weapon of another set has no place on the doll: it shows when its set is picked.
+        area: set ? (set === this.weaponSet() ? AREA[kind] : '') : (AREA[item.slot] ?? ''),
+        set,
         label: labelOf(kind),
         icon: this.art.itemIcon(item.name, item.base),
         fallback: this.fallbackIcon(item, kind),
@@ -140,13 +157,13 @@ export class FollowDollComponent {
 
   // Every equipment slot keeps its place, like the game inventory; missing ones show empty.
   protected readonly doll = computed<DollSlot[]>(() => {
-    const bySlot = new Map(this.views().map((v) => [v.slot, v]));
+    const byArea = new Map(this.views().filter((v) => v.area).map((v) => [v.area, v]));
     return Object.entries(AREA).map(([slot, area]): DollSlot => {
-      const view = bySlot.get(slot);
+      const view = byArea.get(area);
       return view ? { empty: false, view } : { empty: true, slot, area, label: labelOf(slot) };
     });
   });
-  protected readonly extras = computed(() => this.views().filter((v) => !v.area));
+  protected readonly extras = computed(() => this.views().filter((v) => !v.area && !v.set));
   protected readonly newCount = computed(() => this.views().filter((v) => v.isNew).length);
 
   constructor() {
@@ -170,6 +187,11 @@ export class FollowDollComponent {
     const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
     const anchor = { left: r.left, right: r.right, top: r.top };
     this.tip.set({ slot: view.slot, left: r.right + TIP_GAP, top: r.top, anchor });
+  }
+
+  protected pickSet(n: number): void {
+    this.hideTip();
+    this.pickedSet.set(n);
   }
 
   protected hideTip(): void {

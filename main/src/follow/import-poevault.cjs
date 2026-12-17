@@ -15,6 +15,7 @@ const RE_PLANNER_UID = /embedUrl\\*"\s*:\s*\\*"([A-Za-z0-9_-]{6,40})\\*"/;
 const RE_PLANNER_LINK = /build-planner\?uid=([A-Za-z0-9_-]{6,40})/;
 const RE_DATA_VERSION = /^\d+(?:\.\d+){1,4}$/;
 const MAX_PLAN_BYTES = 2 * 1024 * 1024;
+// Per weapon set: ws.set1 / ws.set2 / ws.set3 hold weapon1 and offhand1.
 const WEAPON_SLOTS = { weapon1: 'weapon', offhand1: 'offhand' };
 
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -45,13 +46,13 @@ function decodePlan(hash) {
   return json;
 }
 
-// an = [[node, set]]: set 1 or 2 = only with that weapon set.
+// an = [[node, set]]: set 1, 2 or 3 = only with that weapon set.
 function treeOf(spec) {
   const pairs = arr(spec?.an).filter((p) => Array.isArray(p) && Number.isInteger(p[0]) && p[0] > 0);
   if (!pairs.length) return null;
   const nodes = [...new Set(pairs.map((p) => p[0]))];
   const ids = (want) => pairs.filter((p) => p[1] === want).map((p) => p[0]);
-  return { version: '', nodes, ...model.treeSets({ set1: ids(1), set2: ids(2) }) };
+  return { version: '', nodes, ...model.treeSets({ set1: ids(1), set2: ids(2), set3: ids(3) }) };
 }
 
 // A slot entry: planner number (older plans, looked up in gemIndex), game id, or { id, level }.
@@ -106,15 +107,17 @@ function itemOf(slot, it) {
   };
 }
 
-// Gear of weapon set 1 only (like PoB and Maxroll); flasks and charms have no slot here.
+// Gear with every weapon set; flasks and charms have no slot here.
 function itemsOf(gear) {
   const out = [];
   for (const [raw, it] of Object.entries(gear?.s || {})) {
     const slot = model.slotOf(raw);
     if (slot && it) out.push(itemOf(slot, it));
   }
-  for (const [raw, it] of Object.entries(gear?.ws?.set1 || {})) {
-    if (WEAPON_SLOTS[raw] && it) out.push(itemOf(WEAPON_SLOTS[raw], it));
+  for (const n of [1, 2, 3]) {
+    for (const [raw, it] of Object.entries(gear?.ws?.[`set${n}`] || {})) {
+      if (WEAPON_SLOTS[raw] && it) out.push(itemOf(WEAPON_SLOTS[raw] + (n > 1 ? n : ''), it));
+    }
   }
   return out.filter((i) => i.name || i.base || i.mods.length);
 }

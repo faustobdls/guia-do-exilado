@@ -68,6 +68,7 @@ function toBuildData(build, current, stageName) {
     nodes: s.tree.nodes,
     ...(s.tree.set1 ? { set1: s.tree.set1 } : {}),
     ...(s.tree.set2 ? { set2: s.tree.set2 } : {}),
+    ...(s.tree.set3 ? { set3: s.tree.set3 } : {}),
   }));
   return {
     profileId: build.id,

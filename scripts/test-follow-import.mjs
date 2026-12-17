@@ -525,8 +525,9 @@ same(
     ['charm3', 'Nascent Hope', 'unique'],
     ['offhand', 'Gale Song', 'rare'],
     ['charm1', 'The Fall of the Axe', 'unique'],
+    ['offhand2', 'Gale Song', 'rare'],
   ],
-  'Maxroll: só itens com nome; 2º conjunto de armas fora',
+  'Maxroll: só itens com nome; 2º conjunto de armas entra como offhand2',
 );
 ok(
   grim.stages[0].notes.startsWith('Nota de exemplo maxroll') && !grim.stages[1].notes,

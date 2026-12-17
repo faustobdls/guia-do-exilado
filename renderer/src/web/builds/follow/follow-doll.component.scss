@@ -11,6 +11,41 @@
     'glv .   belt .   boot';
 }
 
+.wsets {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 6px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  span {
+    margin-right: 2px;
+  }
+  button {
+    min-width: 2rem;
+    padding: 2px 8px;
+    border: 1px solid #3b3026;
+    border-radius: 6px;
+    background: rgba(10, 9, 8, 0.45);
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    &:hover,
+    &:focus-visible {
+      border-color: var(--copper-dim);
+      color: #fff;
+      outline: none;
+    }
+    &.on {
+      border-color: var(--copper-2);
+      background: rgba(201, 138, 82, 0.14);
+      color: #fff;
+    }
+  }
+}
+
 .extras {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));

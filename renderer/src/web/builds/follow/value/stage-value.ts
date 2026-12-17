@@ -72,7 +72,7 @@ export interface UniqueLine {
 
 // poe.ninja pages where the uniques of a slot are.
 export function uniqueTypes(slot: string): string[] {
-  if (slot === 'weapon' || slot === 'offhand') return ['UniqueWeapons', 'UniqueArmours'];
+  if (/^(weapon|offhand)[23]?$/.test(slot)) return ['UniqueWeapons', 'UniqueArmours'];
   if (/^(helmet|body|gloves|boots)$/.test(slot)) return ['UniqueArmours'];
   if (/^(amulet|belt|ring)/.test(slot)) return ['UniqueAccessories'];
   if (slot.startsWith('flask')) return ['UniqueFlasks'];

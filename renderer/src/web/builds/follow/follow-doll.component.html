@@ -31,6 +31,14 @@
   </button>
 </ng-template>
 
+@if (sets().length) {
+  <div class="wsets" role="group" [attr.aria-label]="'follow.items.sets' | t">
+    <span>{{ 'follow.items.sets' | t }}</span>
+    @for (n of sets(); track n) {
+      <button type="button" [class.on]="weaponSet() === n" [attr.aria-pressed]="weaponSet() === n" [title]="'follow.items.set' | t: { n }" (click)="pickSet(n)">{{ n === 1 ? 'I' : n === 2 ? 'II' : 'III' }}</button>
+    }
+  </div>
+}
 <div class="doll">
   @for (d of doll(); track d.empty ? d.slot : d.view.slot) {
     @if (d.empty) {

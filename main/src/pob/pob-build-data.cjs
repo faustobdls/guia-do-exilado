@@ -107,7 +107,7 @@ const nodeList = (text) =>
 // Points that only count with one weapon set: <WeaponSet1 nodes="..."/> inside the Spec (they are in "nodes" too).
 function weaponSetsOf(body) {
   const out = {};
-  for (const n of [1, 2]) {
+  for (const n of [1, 2, 3]) {
     const ids = nodeList(block(body, `WeaponSet${n}`)?.attrs.nodes);
     if (ids.length) out[`set${n}`] = ids;
   }
@@ -185,7 +185,8 @@ function parseItems(xml) {
     for (const m of s.body.matchAll(/<Slot\b([^>]*?)\/?>/g)) {
       const a = attrsOf(m[1]);
       const itemId = numberOr(a.itemId, 0);
-      if (itemId && a.name && !/swap/i.test(a.name)) slots[a.name] = itemId;
+      // Every weapon set: "Weapon 1 Swap" is set 2, "Weapon 1 Set 3" is set 3 (Duelist).
+      if (itemId && a.name) slots[a.name] = itemId;
     }
     return { id, title: s.attrs.title || '', active: id === activeSetId, slots };
   });

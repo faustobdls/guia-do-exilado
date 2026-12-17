@@ -63,6 +63,9 @@ const DEMO_VERSION = 'demo';
           @if (set2().size) {
             <i class="dot set2"></i>{{ 'follow.tree.set2' | t }}
           }
+          @if (set3().size) {
+            <i class="dot set3"></i>{{ 'follow.tree.set3' | t }}
+          }
         </span>
       }
     </div>
@@ -96,6 +99,7 @@ export class FollowTreeComponent {
   private readonly before = computed(() => new Set(this.prevTree()?.nodes ?? []));
   protected readonly set1 = computed(() => new Set(this.tree().set1 ?? []));
   protected readonly set2 = computed(() => new Set(this.tree().set2 ?? []));
+  protected readonly set3 = computed(() => new Set(this.tree().set3 ?? []));
   private readonly loaded = computed(() => {
     const s = this.state();
     return s.kind === 'ready' ? s.tree : null;
@@ -133,7 +137,7 @@ export class FollowTreeComponent {
       const w = this.width() || box.clientWidth;
       const t = this.tree();
       const cls = tree.classes.find((c) => c.id === t.classId);
-      this.frame = paintStageTree(cv, w, box.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: cls?.startNode ?? null, set1: this.set1(), set2: this.set2() }, this.view());
+      this.frame = paintStageTree(cv, w, box.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: cls?.startNode ?? null, set1: this.set1(), set2: this.set2(), set3: this.set3() }, this.view());
     });
   }
 

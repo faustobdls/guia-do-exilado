@@ -90,7 +90,8 @@ export interface FollowGroup {
   gems: FollowGem[];
 }
 
-export type FollowSlot = 'weapon' | 'offhand' | 'helmet' | 'body' | 'gloves' | 'boots' | 'amulet' | 'ring1' | 'ring2' | 'ring3' | 'belt' | `flask${number}` | `charm${number}`;
+// weapon2/offhand2 and weapon3/offhand3: the second and third weapon sets.
+export type FollowSlot = 'weapon' | 'offhand' | 'weapon2' | 'offhand2' | 'weapon3' | 'offhand3' | 'helmet' | 'body' | 'gloves' | 'boots' | 'amulet' | 'ring1' | 'ring2' | 'ring3' | 'belt' | `flask${number}` | `charm${number}`;
 
 export interface FollowItem {
   slot: FollowSlot;
@@ -107,9 +108,10 @@ export interface FollowTree {
   classId?: number;
   ascendClassId?: number;
   nodes: number[];
-  // Points that only count with weapon set 1 or 2 (also listed in nodes).
+  // Points that only count with weapon set 1, 2 or 3 (also listed in nodes; set 3 is the Duelist's).
   set1?: number[];
   set2?: number[];
+  set3?: number[];
 }
 
 export interface FollowStage {

@@ -12,13 +12,15 @@ const RE_GUIDE_PROFILE = /data-poe2-profile=["']([A-Za-z0-9_-]{1,80})["']/;
 // item links in the text can carry another variant's profile and come first.
 const RE_GUIDE_TAG = /<[a-z][^>]*\bdata-poe2-profile=["']([A-Za-z0-9_-]{1,80})["'][^>]*>/gi;
 const RE_PLANNER_EMBED = /\bdata-poe2-id=["']planner["']/i;
-// Maxroll slot names that slotOf does not read; the second weapon set is left out like in PoB.
+// Maxroll slot names that slotOf does not read; Weapon2/Offhand2 are the second weapon set.
 const SLOT_NAMES = {
   BodyArmour: 'Body Armour',
   Helm: 'Helmet',
   Offhand: 'Offhand',
-  Weapon2: null,
-  Offhand2: null,
+  Weapon2: 'Weapon 1 Swap',
+  Offhand2: 'Weapon 2 Swap',
+  Weapon3: 'Weapon 1 Set 3',
+  Offhand3: 'Weapon 2 Set 3',
 };
 const PLACEHOLDER_ITEM_NAME = 'New Item';
 
@@ -53,10 +55,10 @@ function groupsOf(step) {
 const nodeId = (n) => (typeof n === 'number' ? n : Number(n?.id));
 
 // History is either a flat node list or steps of { add: [...], remove: [...] } replayed in order.
-// A point given as { id, set: 1 | 2 } only counts with that weapon set.
+// A point given as { id, set: 1 | 2 | 3 } only counts with that weapon set.
 function treeOf(variant) {
   const nodes = new Map();
-  const add = (n) => nodes.set(nodeId(n), n?.set === 1 || n?.set === 2 ? n.set : 0);
+  const add = (n) => nodes.set(nodeId(n), n?.set === 1 || n?.set === 2 || n?.set === 3 ? n.set : 0);
   for (const h of arr(variant?.history)) {
     if (h && typeof h === 'object' && (Array.isArray(h.add) || Array.isArray(h.remove))) {
       for (const n of arr(h.add)) add(n);
@@ -65,7 +67,7 @@ function treeOf(variant) {
   }
   const ids = (want) => [...nodes].filter(([n, set]) => Number.isInteger(n) && n > 0 && (want == null || set === want)).map(([n]) => n);
   const list = ids(null);
-  return list.length ? { version: '', nodes: list, ...model.treeSets({ set1: ids(1), set2: ids(2) }) } : null;
+  return list.length ? { version: '', nodes: list, ...model.treeSets({ set1: ids(1), set2: ids(2), set3: ids(3) }) } : null;
 }
 
 const RE_RANGE = /\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g;

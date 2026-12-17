@@ -191,6 +191,7 @@ export class FollowCardComponent implements AfterViewInit, OnDestroy {
   }
 
   protected slotKey(it: FollowItem): string {
+    if (/^(weapon|offhand)[23]$/.test(it.slot)) return 'followCard.slot.' + it.slot;
     if (SLOT_KEYS.has(it.slot)) return 'followCard.slot.' + it.slot.replace(/\d$/, '');
     return it.slot.startsWith('flask') ? 'followCard.slot.flask' : 'followCard.slot.charm';
   }

@@ -6,9 +6,10 @@ export interface TreeStagePaint {
   nodes: ReadonlySet<number>;
   before: ReadonlySet<number>;
   startNode: number | null;
-  // Points that only count with weapon set 1 or 2.
+  // Points that only count with weapon set 1, 2 or 3 (Duelist).
   set1?: ReadonlySet<number>;
   set2?: ReadonlySet<number>;
+  set3?: ReadonlySet<number>;
 }
 
 const GREY_LINE = '#2e2a24';
@@ -19,6 +20,8 @@ const START = '#e8b04a';
 // Weapon set 1 red and set 2 green, as in the game and in Path of Building.
 const SET1 = '#e5484d';
 const SET2 = '#45d483';
+// Third set (Duelist) in blue.
+const SET3 = '#4f9dff';
 // Tree units around the stage's points, so a small stage is not zoomed in too far.
 const MIN_SPAN = 5000;
 const PAD = 0.12;
@@ -135,7 +138,8 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
   const added = new Path2D();
   const set1 = new Path2D();
   const set2 = new Path2D();
-  const setOf = (id: number) => (p.set1?.has(id) ? 1 : p.set2?.has(id) ? 2 : 0);
+  const set3 = new Path2D();
+  const setOf = (id: number) => (p.set1?.has(id) ? 1 : p.set2?.has(id) ? 2 : p.set3?.has(id) ? 3 : 0);
   const nodes = Object.values(p.tree.nodes);
   const pos = new Map<number, Point>();
   // The class start counts as taken before: its first line is new only when the point it reaches is.
@@ -157,7 +161,7 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
       if (!seg) continue;
       const both = taken.has(n.id) && taken.has(c.id);
       const set = both ? setOf(n.id) || setOf(c.id) : 0;
-      addSegment(!both ? grey : set === 1 ? set1 : set === 2 ? set2 : wasBefore(n.id) && wasBefore(c.id) ? kept : added, seg);
+      addSegment(!both ? grey : set === 1 ? set1 : set === 2 ? set2 : set === 3 ? set3 : wasBefore(n.id) && wasBefore(c.id) ? kept : added, seg);
     }
   }
   ctx.strokeStyle = GREY_LINE;
@@ -168,6 +172,7 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
     [added, ADDED],
     [set1, SET1],
     [set2, SET2],
+    [set3, SET3],
   ] as const) {
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.lineWidth = Math.max(px(4.5), LINE_WIDTH * 2);
@@ -199,7 +204,7 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
     }
     ctx.arc(at.x, at.y, Math.max(px(kind === 'normal' ? 3 : 4.5), r), 0, Math.PI * 2);
     const set = setOf(n.id);
-    ctx.fillStyle = set === 1 ? SET1 : set === 2 ? SET2 : p.before.has(n.id) ? KEPT : ADDED;
+    ctx.fillStyle = set === 1 ? SET1 : set === 2 ? SET2 : set === 3 ? SET3 : p.before.has(n.id) ? KEPT : ADDED;
     ctx.fill();
     // A weapon set point new in this stage keeps the orange "new" ring.
     const freshSet = set && !p.before.has(n.id);
