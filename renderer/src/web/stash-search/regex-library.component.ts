@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
 import { CLASS_ICON } from './regex';
 import { RegexState } from './regex.state';
 import { MOVE_SPEED_NAME, VENDOR_GROUPS } from './vendor-regex';
@@ -12,7 +13,7 @@ const SECTION_ICON: Record<string, string> = { essentials: 'spark', class: 'swor
 @Component({
   selector: 'app-regex-library',
   host: { style: 'display: contents' },
-  imports: [TPipe, IconComponent],
+  imports: [TPipe, IconComponent, SlideIndicatorDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './regex-library.component.html',
   styleUrls: ['./regex-common.scss', './regex-library.component.scss'],

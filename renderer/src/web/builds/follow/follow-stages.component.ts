@@ -76,10 +76,10 @@ interface StageView {
       flex-direction: column;
       gap: 1px;
       padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
-      border: 1px solid var(--line);
-      border-radius: 8px;
+      border: 1px solid var(--glass-line);
+      border-radius: 10px;
       background: var(--panel);
-      transition: border-color 0.15s, background 0.15s;
+      transition: border-color var(--dur), box-shadow var(--dur);
       &:hover,
       &:has(.pick:focus-visible) {
         border-color: var(--copper-dim);
@@ -117,7 +117,7 @@ interface StageView {
         content: '';
         position: absolute;
         inset: 0;
-        border-radius: 8px;
+        border-radius: 10px;
       }
     }
     .t {

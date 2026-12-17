@@ -33,14 +33,21 @@ function isAllowedNavigation(url, { packaged, rendererDir }) {
 const TEST_ENV = ['GDE_SNAPSHOT_DIR', 'GDE_FAKE_ELEVATED', 'GDE_FAKE_LIVE', 'GDE_FAKE_VERSION', 'GDE_USER_DATA'];
 
 function stripTestEnv(env) {
-  for (const name of Object.keys(env)) if (TEST_ENV.includes(name) || name.startsWith('GDE_SNAPSHOT_')) delete env[name];
+  // Windows env names are case-insensitive: gde_snapshot_dir still reads as GDE_SNAPSHOT_DIR.
+  for (const name of Object.keys(env)) {
+    const up = name.toUpperCase();
+    if (TEST_ENV.includes(up) || up.startsWith('GDE_SNAPSHOT_')) delete env[name];
+  }
   return env;
 }
 
 // --- IPC senders ---------------------------------------------------------------------------------
 
-// Channels only the main window uses: sign-in to the trade site and folder pickers.
-const MAIN_WINDOW_ONLY = new Set(['trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports']);
+// Channels only the main window uses: sign-in to the trade site, folder pickers and the ones that type into the game.
+const MAIN_WINDOW_ONLY = new Set([
+  'trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports',
+  'lootfilter:apply', 'lootfilter:fetch-update', 'anoints:search',
+]);
 
 // IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window.
 function isTrustedSender({ channel, frameUrl, isTopFrame, isMainWindow }, rules) {
@@ -92,6 +99,18 @@ function sanitizeConfig(next, prev) {
   // The PoB folder is a plain path (whether it may run is decided by PobTrust).
   if (isObj(out.pob) && out.pob.pobPath !== undefined && (typeof out.pob.pobPath !== 'string' || out.pob.pobPath.length > 1024 || isNetworkPath(out.pob.pobPath))) {
     out.pob = { ...out.pob, pobPath: before.pob?.pobPath ?? '' };
+  }
+  // Build files are read by the main process: same rule as the PoB folder, and only .xml.
+  if (isObj(out.pob) && Array.isArray(out.pob.profiles)) {
+    const badXml = (x) => x !== undefined && x !== null && x !== '' && (typeof x !== 'string' || x.length > 1024 || isNetworkPath(x) || !/\.xml$/i.test(x));
+    const prevById = new Map((Array.isArray(before.pob?.profiles) ? before.pob.profiles : []).filter(isObj).map((p) => [p.id, p]));
+    const keep = (p) => {
+      if (!isObj(p)) return [];
+      if (!badXml(p.xmlPath)) return [p];
+      const old = prevById.get(p.id);
+      return old && !badXml(old.xmlPath) ? [{ ...p, xmlPath: old.xmlPath }] : [];
+    };
+    out.pob = { ...out.pob, profiles: out.pob.profiles.flatMap(keep) };
   }
   return out;
 }

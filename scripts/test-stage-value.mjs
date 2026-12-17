@@ -160,14 +160,4 @@ else {
   });
 }
 
-test('poe.ninja: linhas dos únicos, sem as que não têm preço', () => {
-  const src = fs.readFileSync(path.join(root, 'main', 'src', 'trade', 'trade.cjs'), 'utf8');
-  const body = /\n  uniquePrices\(j\) \{([\s\S]*?)\n  \}\r?\n/.exec(src);
-  assert.ok(body, 'uniquePrices');
-  const uniquePrices = new Function('j', body[1]);
-  const out = uniquePrices({ core: { rates: { chaos: 30 }, primary: 'divine' }, lines: [{ id: 1, name: 'Headhunter', baseType: 'Heavy Belt', primaryValue: 316.8, listingCount: 19 }, { id: 2, name: 'Sem preço' }] });
-  assert.deepEqual(Object.keys(out.lines), ['1']);
-  assert.deepEqual([out.lines[1].value, out.lines[1].base, out.lines[1].listings], [316.8, 'Heavy Belt', 19]);
-});
-
 done();

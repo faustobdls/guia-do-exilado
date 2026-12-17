@@ -40,7 +40,7 @@ export function isPtItemText(text: string): boolean {
 export function statKey(text: string): string {
   return text
     .replace(/ㅤ/g, '')
-    .replace(/\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)/g, '')
+    .replace(/\(([+-]?\d+(?:\.\d+)?)[-–]([+-]?\d+(?:\.\d+)?)\)/g, '')
     .replace(/#/g, '0')
     .replace(/[+-]?\d+(?:\.\d+)?/g, '#')
     .replace(/\s+/g, ' ')
@@ -198,6 +198,7 @@ export const LABELS: Record<string, string> = {
   'Nível do Item': 'Item Level',
   'Nível da Área': 'Area Level',
   'Nível da Pedra-guia': 'Waystone Tier',
+  'Nível dos Monstros': 'Monster Level',
   'Tamanho da Pilha': 'Stack Size',
   Encaixes: 'Sockets',
   Qualidade: 'Quality',
