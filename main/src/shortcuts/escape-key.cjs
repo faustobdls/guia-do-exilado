@@ -70,10 +70,17 @@ function onOpenHotkey() {
   openGuideOverGame();
 }
 
+// How long the Guide key must be held to open the Guide; a shorter press goes to the game.
+const ESC_HOLD_DEFAULT = 500;
+function escHoldMs(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 150 && n <= 1500 ? Math.round(n) : ESC_HOLD_DEFAULT;
+}
+
 function onEscHotkey() {
   if (escWatch) return; // auto-repeat while the key is held down
   const started = Date.now();
-  const holdMs = shared.config?.window?.escHoldMs || 250;
+  const holdMs = escHoldMs(shared.config?.window?.escHoldMs);
   const vk = holdVk();
   let opened = false;
   shared.escHeld = true;

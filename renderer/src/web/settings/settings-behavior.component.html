@@ -6,6 +6,18 @@
   </div>
   <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().window.escMenu" (change)="state.patchBool('window', 'escMenu', $event)" /></div>
 </label>
+@if (state.c().window.escMenu) {
+  <div class="set-row">
+    <div class="set-label">
+      <span class="t">{{ 'set.escHold' | t }}</span>
+      <span class="d">{{ 'set.escHold.d' | t }}</span>
+    </div>
+    <div class="set-ctrl">
+      <input type="range" min="150" max="1500" step="50" [value]="escHold()" [attr.aria-label]="'set.escHold' | t" (input)="setEscHold($any($event.target).value)" />
+      <span class="val">{{ escHold() }} ms</span>
+    </div>
+  </div>
+}
 
 <label class="set-row">
   <div class="set-label">

@@ -1151,6 +1151,8 @@ export const PT_BR: Record<string, string> = {
   'set.obs.regen': 'Gerar nova chave',
   'set.esc': 'Abrir o Guia por cima do jogo pelas teclas (troque as teclas na Ajuda)',
   'set.esc.d': 'Exibe o aplicativo por cima do jogo.',
+  'set.escHold': 'Tempo segurando a tecla para abrir o Guia',
+  'set.escHold.d': 'Um toque mais curto que isso vai para o jogo, como o Esc normal.',
   'set.noGpu': 'Desativar aceleração por hardware',
   'set.noGpu.d': 'Pode ajudar em caso de travamentos. Requer reiniciar o aplicativo.',
   'set.tray': 'Iniciar minimizado na bandeja',

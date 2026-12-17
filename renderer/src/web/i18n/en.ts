@@ -1152,6 +1152,8 @@ export const EN: Record<string, string> = {
   'set.obs.regen': 'Generate new key',
   'set.esc': 'Open the Guide over the game with its keys (change the keys in Help)',
   'set.esc.d': 'Shows the app over the game.',
+  'set.escHold': 'Time holding the key to open the Guide',
+  'set.escHold.d': 'A press shorter than this goes to the game, like a normal Esc.',
   'set.noGpu': 'Turn off hardware acceleration',
   'set.noGpu.d': 'May help if things freeze. Requires restarting the app.',
   'set.tray': 'Start minimized to tray',
