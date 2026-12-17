@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 
 const names = (file: string): Promise<Record<string, string>> =>
   fetch('data/' + file)
@@ -10,6 +10,8 @@ const names = (file: string): Promise<Record<string, string>> =>
 @Injectable({ providedIn: 'root' })
 export class FollowArtService {
   private readonly bases = signal<Record<string, string>>({});
+  // Longest names first: a magic "Abundant Transcendent Life Flask of the Medic" finds "Transcendent Life Flask", not "Life Flask".
+  private readonly byLength = computed(() => Object.keys(this.bases()).sort((a, b) => b.length - a.length));
   private started: Promise<void> | null = null;
 
   load(): Promise<void> {
@@ -20,6 +22,11 @@ export class FollowArtService {
 
   itemIcon(name: string, base: string): string {
     const b = this.bases();
-    return b[name.toLowerCase()] ?? b[base.toLowerCase()] ?? '';
+    const exact = b[name.toLowerCase()] ?? b[base.toLowerCase()];
+    if (exact) return exact;
+    // Magic items carry the base between their prefix and suffix (sources often give only that full name).
+    const text = ` ${(base || name).toLowerCase()} `;
+    const inside = this.byLength().find((k) => k.length > 4 && text.includes(` ${k} `));
+    return inside ? b[inside] : '';
   }
 }

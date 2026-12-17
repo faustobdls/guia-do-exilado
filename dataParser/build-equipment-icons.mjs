@@ -12,6 +12,18 @@ const ATTRS = ['str', 'dex', 'int', 'str_dex', 'str_int', 'dex_int'];
 const SLUGS = [
   ...ATTRS.map((a) => `Helmets_${a}`),
   ...ATTRS.map((a) => `Boots_${a}`),
+  // Body armours, gloves and jewellery too: the Craft lists can be older than the game (1.0 bases).
+  // Shields have no list page on PoE2DB (they come from the Craft lists).
+  ...ATTRS.map((a) => `Body_Armours_${a}`),
+  ...ATTRS.map((a) => `Gloves_${a}`),
+  'Bows',
+  'Rings',
+  'Amulets',
+  'Belts',
+  // Flasks and charms for Minha build (magic names carry the base inside: FollowArtService).
+  'Life_Flasks',
+  'Mana_Flasks',
+  'Charms',
   'Crossbows',
   'Wands',
   'Staves',
@@ -129,6 +141,20 @@ for (const slug of SLUGS) {
     console.log(`ERRO ${slug}: ${e.message}`);
   }
 }
+
+// Uniques take their base's picture: some sources (poe.ninja, Mobalytics) give a unique without its base.
+const craftIcons = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'base-icons.json'), 'utf8')).names ?? {};
+const catalog = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'item-catalog.json'), 'utf8'));
+let uniques = 0;
+for (const u of Object.values(catalog.uniques ?? {})) {
+  const key = String(u?.name ?? '').toLowerCase();
+  const img = names[String(u?.base ?? '').toLowerCase()] ?? craftIcons[String(u?.base ?? '').toLowerCase()];
+  if (key && img && !names[key]) {
+    names[key] = img;
+    uniques++;
+  }
+}
+console.log(`${uniques} únicos com a imagem da base`);
 
 const sorted = Object.fromEntries(
   Object.entries(names)
