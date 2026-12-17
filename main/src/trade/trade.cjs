@@ -30,11 +30,20 @@ const PRICE_INTEREST_MS = 20 * 60 * 1000;
 const DATA_TTL_MS = 12 * 60 * 60 * 1000;
 // A failed load is not asked again on every screen opening.
 const FAIL_TTL_MS = 3 * 60 * 1000;
+const NINJA_RETRY_MS = 30 * 1000;
 const UPGRADE_MAX_ATTEMPTS = 8;
 // Same names as the trade "static" group ids.
 const NINJA_TYPES = new Set(['Currency', 'Fragments', 'Abyss', 'UncutGems', 'LineageSupportGems', 'Essences', 'SoulCores', 'Idols', 'Runes', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium']);
-// Unique items have their own poe.ninja pages (value of a build stage).
-const NINJA_UNIQUES = new Set(['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms']);
+// Uniques come from poe.ninja's stash listings, a different page than the currency exchange.
+const NINJA_UNIQUE_TYPES = new Set(['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms', 'UniqueJewels', 'UniqueRelics', 'UniqueTablets']);
+// New uniques have no price for the first days: keep only the last days in a row that have one.
+const lastDays = (data) => {
+  const list = Array.isArray(data) ? data : [];
+  let i = list.length;
+  while (i > 0 && typeof list[i - 1] === 'number') i--;
+  const tail = list.slice(i);
+  return tail.length >= 2 ? tail : [];
+};
 
 const { tr } = require('../app/lang.cjs');
 
@@ -441,7 +450,7 @@ class TradeClient {
 
   // Prices in Divine; a failed download keeps the old prices, but with `force` the failure is reported.
   async ninja(league, type, force = false) {
-    if (!NINJA_TYPES.has(type) && !NINJA_UNIQUES.has(type)) return null;
+    if (!NINJA_TYPES.has(type) && !NINJA_UNIQUE_TYPES.has(type)) return null;
     const key = `${league}:${type}`;
     let entry = this.prices.get(key);
     if (!entry) this.prices.set(key, (entry = { league, type, value: null, interest: 0, loading: null }));
@@ -450,10 +459,13 @@ class TradeClient {
     if (entry.value && !force && Date.now() - entry.value.at < PRICE_AGE_MS) return entry.value;
     // poe.ninja just failed: keep the old prices for a while instead of waiting on it at every check.
     if (entry.value && !force && Date.now() - (entry.failedAt || 0) < FAIL_TTL_MS) return entry.value;
+    // Nothing saved yet: repeat the last failure for a moment instead of asking again on every keystroke.
+    if (!entry.value && !force && entry.lastError && Date.now() - (entry.failedAt || 0) < NINJA_RETRY_MS) throw entry.lastError;
     try {
       return await this.downloadPrices(entry);
     } catch (err) {
       entry.failedAt = Date.now();
+      entry.lastError = err;
       if (entry.value && !force) return entry.value;
       throw err;
     }
@@ -479,10 +491,9 @@ class TradeClient {
   }
 
   async fetchPrices(league, type) {
+    if (NINJA_UNIQUE_TYPES.has(type)) return this.fetchUniquePrices(league, type);
     // Always revalidated: our memory is the cache, so `at` is the real time of the prices.
-    const unique = NINJA_UNIQUES.has(type);
-    const j = await this.http(`${NINJA}/poe2/api/economy/${unique ? 'stash/current/item' : 'exchange/current'}/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(type)}`, { fresh: true });
-    if (unique) return this.uniquePrices(j);
+    const j = await this.http(`${NINJA}/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(type)}`, { fresh: true });
     const names = new Map((j.items || []).map((i) => [i.id, i]));
     const lines = {};
     for (const l of j.lines || []) {
@@ -506,21 +517,29 @@ class TradeClient {
     return { rates: j.core?.rates || {}, primary, lines, unpriced, at: Date.now() };
   }
 
-  // The same unique has one line per base it sells on.
-  uniquePrices(j) {
+  // Keyed by detailsId: the same unique shows once per base (e.g. its Runemastered version).
+  async fetchUniquePrices(league, type) {
+    let j;
+    try {
+      j = await this.http(`${NINJA}/poe2/api/economy/stash/current/item/overview?league=${encodeURIComponent(league)}&type=${encodeURIComponent(type)}`, { fresh: true });
+    } catch (err) {
+      // poe.ninja answers 404 for a category with nothing listed in the league yet.
+      if (err?.status === 404) return { rates: {}, primary: 'divine', lines: {}, unpriced: {}, at: Date.now() };
+      throw err;
+    }
     const lines = {};
     for (const l of j.lines || []) {
-      if (!(l.primaryValue > 0) || !l.name) continue;
-      lines[l.id] = {
-        name: l.name,
+      if (!l?.detailsId || typeof l.primaryValue !== 'number') continue;
+      lines[l.detailsId] = {
+        name: l.name || l.detailsId,
+        base: l.baseType || '',
         value: l.primaryValue,
         change: l.sparkLine?.totalChange ?? null,
         volume: null,
-        detailsId: l.detailsId || '',
+        listings: typeof l.listingCount === 'number' ? l.listingCount : null,
+        detailsId: l.detailsId,
         image: l.icon || '',
-        spark: [],
-        base: l.baseType || '',
-        listings: l.listingCount || 0,
+        spark: lastDays(l.sparkLine?.data),
       };
     }
     return { rates: j.core?.rates || {}, primary: j.core?.primary || 'divine', lines, unpriced: {}, at: Date.now() };

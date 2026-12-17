@@ -66,7 +66,7 @@ export interface UniqueLine {
   name: string;
   base?: string;
   value: number;
-  listings?: number;
+  listings?: number | null;
   image?: string;
 }
 
