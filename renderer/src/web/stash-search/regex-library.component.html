@@ -1,6 +1,6 @@
 <div class="lib">
   <div class="lib-top">
-    <nav class="filters">
+    <nav class="filters" appSlideInd=".on">
       @for (s of filters; track s) {
         <button [class.on]="state.libSection() === s" (click)="state.libSection.set(s)">
           @if (s === 'favs') {

@@ -5,6 +5,7 @@ import { LogWatcherService } from '../background/log-watcher.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { GuideTextComponent, RewardLineComponent } from '../ui/guide-text.component';
 import { IconComponent } from '../ui/icon.component';
+import { EmbersComponent } from '../ui/embers.component';
 import { SceneComponent } from '../ui/scene.component';
 import { ENDGAME_ACT } from './campaign-acts';
 import { CampaignState } from './campaign.state';
@@ -18,7 +19,7 @@ import { ZoneLayoutsIndexService } from './zone-layouts-index.service';
 @Component({
   selector: 'app-campaign-detail',
   host: { style: 'display: contents' },
-  imports: [TPipe, IconComponent, GuideTextComponent, RewardLineComponent, SceneComponent, ZoneLayoutsDialogComponent],
+  imports: [TPipe, IconComponent, GuideTextComponent, RewardLineComponent, SceneComponent, ZoneLayoutsDialogComponent, EmbersComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './campaign-detail.component.html',
   styleUrl: './campaign-detail.component.scss',
