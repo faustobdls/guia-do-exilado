@@ -423,7 +423,7 @@ export const HELP_PT: HelpSection[] = [
       { t: 'goto', label: 'Abrir os Guias', route: '/guias' },
       {
         t: 'tip',
-        text: '**Quanto custa uma etapa:** em **Minha build**, o botão **Estimar valor** soma os itens da etapa. Únicos e gemas de Linhagem (as da Expedition também) saem na hora pelo poe.ninja. Cada raro tem o botão **Pesquisar**, que procura itens parecidos no site de trade; para pesquisar todos, um por vez, use o botão de cima. É uma estimativa.',
+        text: '**Quanto custa uma etapa:** em **Minha build**, o botão **Estimar valor** soma os itens da etapa. Únicos e gemas de Linhagem (as da Expedition também) saem na hora pelo poe.ninja. Cada raro tem o botão **Pesquisar**, que procura itens parecidos no site de trade; para pesquisar todos, um por vez, use o botão de cima. Em **Escolher mods** você marca quais mods do raro entram na busca. É uma estimativa.',
       },
       {
         t: 'tip',

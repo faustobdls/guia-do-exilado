@@ -106,6 +106,34 @@ test('busca: mods do preço obrigatórios, os outros "pelo menos N"', () => {
   assert.equal(V.rareQuery(stats.slice(0, 1), 'weapon.wand', { count: 1, range: 10 }, 'any').query.stats.length, 1);
 });
 
+test('mods escolhidos: só eles, todos obrigatórios em toda tentativa; sem escolha fica o automático', () => {
+  const stats = [stat('explicit.a', '+5 to Level of all Chaos Spell Skills', 5), stat('explicit.b', '100% increased Spell Damage', 100), stat('explicit.c', '+91 to maximum Mana', 91), stat('explicit.e', '20% increased Cast Speed', 20)];
+  const ids = stats.map(V.modId);
+  assert.deepEqual(V.chosenStats(stats, null), { stats, steps: V.searchSteps(4, 1) });
+  // A mod that counts for the price can be left out too.
+  const own = V.chosenStats(stats, [ids[1], ids[3]]);
+  assert.deepEqual(own.stats.map((s) => s.key), ['explicit.b', 'explicit.e']);
+  assert.deepEqual(own.steps.map((s) => [s.count, s.range]), [[2, 10], [2, 20], [2, 30]]);
+  for (const step of own.steps) {
+    const q = V.rareQuery(own.stats, 'weapon.wand', step, 'any').query;
+    assert.deepEqual(q.stats.map((g) => [g.value.min, g.filters.map((f) => f.id)]), [[2, ['explicit.b', 'explicit.e']]]);
+  }
+  const withKey = V.chosenStats(stats, [ids[0], ids[1]]);
+  assert.deepEqual(V.rareQuery(withKey.stats, 'weapon.wand', withKey.steps[2], 'any').query.stats.map((g) => g.value.min), [1, 1]);
+  // A choice that no longer fits the item.
+  assert.deepEqual(V.chosenStats(stats, ['explicit:outro']).stats, stats);
+});
+
+test('marcar e desmarcar: todos marcados volta ao automático e o último não sai', () => {
+  const all = ['a', 'b', 'c'];
+  assert.deepEqual(V.toggleMod(all, null, 'b'), ['a', 'c']);
+  assert.deepEqual(V.toggleMod(all, ['a', 'c'], 'c'), ['a']);
+  assert.deepEqual(V.toggleMod(all, ['a'], 'a'), ['a']);
+  assert.deepEqual(V.toggleMod(all, ['c'], 'a'), ['a', 'c']);
+  assert.equal(V.toggleMod(all, ['a', 'c'], 'b'), null);
+  assert.equal(V.toggleMod(['a'], null, 'a'), null);
+});
+
 test('preço do raro: meio dos 5 vendedores mais baratos, um por vendedor', () => {
   const p = (...list) => V.typicalPrice(list.map(([account, div]) => ({ account, div })))?.div ?? null;
   assert.equal(p(['isca', 0.01], ['a', 1], ['b', 1.2], ['c', 1.5], ['d', 2], ['e', 90]), 1.2);

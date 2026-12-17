@@ -3,7 +3,7 @@ import type { FollowBuild, FollowItem, FollowStage } from '../../../../../../ipc
 import { bridge } from '../../../background/bridge';
 import { ConfigService } from '../../../background/config.service';
 import { I18n } from '../../../i18n/i18n';
-import type { Listing } from '../../../price-check/filters/interfaces';
+import type { Listing, StatFilter } from '../../../price-check/filters/interfaces';
 import { PriceDataService } from '../../../price-check/trade/price-data.service';
 import { searchSiteUrl } from '../../../price-check/trade/pathofexile-trade';
 import type { FetchedItem } from '../../../price-check/trade/price.models';
@@ -11,7 +11,7 @@ import { PriceService } from '../../../price-check/trade/price.service';
 import { FollowGemData } from '../card/follow-gem-data';
 import { FollowArtService } from '../follow-art.service';
 import { FollowItemTips, followRarity } from '../follow-item-tip.service';
-import { ENOUGH_SELLERS, gemKey, gemQuery, isKeyMod, itemKind, lineageGems, rareQuery, searchSteps, splitMoney, sumRows, typicalPrice, uniquePrice, uniqueQuery, uniqueTypes, wantedStats, type LowCurrency, type MoneyPart, type MoneyRates, type UniqueLine, type ValueRow } from './stage-value';
+import { ENOUGH_SELLERS, chosenStats, gemKey, gemQuery, itemKind, lineageGems, rareQuery, splitMoney, sumRows, toggleMod, typicalPrice, uniquePrice, uniqueQuery, uniqueTypes, wantedStats, type LowCurrency, type MoneyPart, type MoneyRates, type UniqueLine, type ValueRow } from './stage-value';
 
 // The trade site only lets a few searches out per minute: a clicked item waits for its turn instead of failing.
 // The longest window of the site is 5 minutes; past that something is wrong.
@@ -66,6 +66,8 @@ export class StageValueService {
 
   private readonly estimates = signal<Record<string, StageEstimate>>({});
   private readonly found = new Map<string, { at: number; value: Found }>();
+  // Mods the player chose for each item (modId); the same item in another stage keeps the choice.
+  private readonly picks = signal<Record<string, readonly string[]>>({});
   // Bumped by a new estimate, another stage or the stop button: the old run ends at its next step.
   private run = 0;
   private runningKey = '';
@@ -130,6 +132,43 @@ export class StageValueService {
     return { league, values, rates: { mirror: values.get('mirror') || null, exalted: rates['exalted'] || null, chaos: rates['chaos'] || null }, rows };
   }
 
+  // The mods of a rare the site can search, or null when there is nothing to choose.
+  wanted(row: ValueRow): { category: string; stats: StatFilter[]; unknown: number } | null {
+    const item = row.item;
+    if (!item || !item.mods.length || followRarity(item) === 'unique') return null;
+    const kind = itemKind(item, this.art.itemIcon(item.name, item.base));
+    if (!kind) return null;
+    const { stats, unknown } = wantedStats(item, kind.itemClass, this.data);
+    return stats.length ? { category: kind.category, stats, unknown } : null;
+  }
+
+  picked(row: ValueRow): readonly string[] | null {
+    return (row.item && this.picks()[this.itemId(row.item)]) || null;
+  }
+
+  // id null: all of them again. The old price answered another question, so the item goes back to its button.
+  pick(key: string, index: number, all: readonly string[], id: string | null): void {
+    const row = this.of(key)?.rows[index];
+    if (!row?.item || row.status === 'pending') return;
+    const item = this.itemId(row.item);
+    const before = this.picked(row);
+    const next = id === null ? null : toggleMod(all, before, id);
+    if (JSON.stringify(next) === JSON.stringify(before)) return;
+    this.picks.update((p) => {
+      const { [item]: _old, ...rest } = p;
+      return next ? { ...rest, [item]: next } : rest;
+    });
+    this.patch(key, (e) => ({
+      ...e,
+      rows: e.rows.map((r) => {
+        if (!r.item || r.status === 'pending' || this.itemId(r.item) !== item) return r;
+        const old = this.kept(this.searchId(e.league, r));
+        const blank: ValueRow = { ...r, status: 'ask', source: '', asked: undefined, mods: undefined, sellers: undefined, url: undefined, changed: r.changed || r.status !== 'ask' };
+        return old ? { ...blank, ...old } : blank;
+      }),
+    }));
+  }
+
   // One row, or every one left (index null). More clicks while it searches join the queue.
   async search(key: string, index: number | null): Promise<void> {
     const again = (r: ValueRow) => r.status === 'ask' || r.status === 'failed';
@@ -191,9 +230,13 @@ export class StageValueService {
     }));
   }
 
+  private itemId(i: FollowItem): string {
+    return JSON.stringify([i.slot.replace(/\d+$/, ''), i.name, i.base, i.mods]);
+  }
+
   private searchId(league: string, row: ValueRow): string {
     const i = row.item;
-    return JSON.stringify([league, this.cfg.config().price.listing, row.gem ?? '', ...(i ? [i.slot.replace(/\d+$/, ''), i.name, i.base, i.mods] : [])]);
+    return JSON.stringify([league, this.cfg.config().price.listing, row.gem ?? '', ...(i ? [this.itemId(i), this.picked(row)] : [])]);
   }
 
   private kept(id: string): Found | null {
@@ -232,17 +275,17 @@ export class StageValueService {
       const r = await ask(item ? uniqueQuery(item.name, item.base, listing) : gemQuery(row.gem ?? '', listing));
       return typeof r === 'object' ? { status: 'ok', source: 'trade', ...r } : { ...none, status: r === 'empty' ? 'none' : 'failed' };
     }
-    const kind = itemKind(item, this.art.itemIcon(item.name, item.base));
-    const wanted = kind ? wantedStats(item, kind.itemClass, this.data) : null;
-    if (!kind || !wanted?.stats.length) return { ...none, status: 'noMods' };
-    const mods = wanted.stats.length;
+    const wanted = this.wanted(row);
+    if (!wanted) return { ...none, status: 'noMods' };
+    const total = wanted.stats.length + wanted.unknown;
+    const { stats, steps } = chosenStats(wanted.stats, this.picked(row));
     let best: Found | null = null;
-    for (const step of searchSteps(mods, wanted.stats.filter(isKeyMod).length)) {
-      let r = await ask(rareQuery(wanted.stats, kind.category, step, listing));
-      if (r === 'complex') r = await ask(rareQuery(wanted.stats, kind.category, step, listing, true));
+    for (const step of steps) {
+      let r = await ask(rareQuery(stats, wanted.category, step, listing));
+      if (r === 'complex') r = await ask(rareQuery(stats, wanted.category, step, listing, true));
       if (!alive()) return { ...none, status: 'failed' };
       if (typeof r === 'object') {
-        best = { status: 'ok', source: 'trade', asked: step.count, mods: mods + wanted.unknown, ...r };
+        best = { status: 'ok', source: 'trade', asked: step.count, mods: total, ...r };
         if (r.sellers >= ENOUGH_SELLERS) return best;
       } else if (r !== 'empty') return best ?? { ...none, status: 'failed' };
     }
