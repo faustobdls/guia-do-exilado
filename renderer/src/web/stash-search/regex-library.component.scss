@@ -73,14 +73,15 @@
   gap: var(--space-xs);
   min-height: 3.4rem;
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #15110d;
-  transition: border-color 0.15s;
+  border: 1px solid var(--glass-line);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 220, 0.04);
+  transition: border-color var(--dur-fast);
 }
 
 .rx-card:hover {
-  border-color: #5a4733;
+  border-color: rgba(201, 138, 82, 0.4);
 }
 
 .c-ic {

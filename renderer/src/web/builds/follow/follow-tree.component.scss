@@ -1,8 +1,8 @@
 .canvas {
   position: relative;
   height: clamp(12rem, 22vw, 20rem);
-  border-radius: 8px;
-  border: 1px solid var(--line);
+  border-radius: 10px;
+  border: 1px solid var(--glass-line);
   background: radial-gradient(circle at 50% 50%, #1b1916, #0f0e0c);
   overflow: hidden;
   touch-action: none;

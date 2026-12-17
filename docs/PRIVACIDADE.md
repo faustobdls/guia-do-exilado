@@ -4,7 +4,8 @@ O Guia do Exilado não coleta nem envia dados pessoais. Não tem telemetria nem 
 
 ## Com quem o app conversa
 
-- **Site oficial do Path of Exile:** trade, preços e imagens dos itens.
+- **Site oficial do Path of Exile:** trade, preços, imagens dos itens e o placar público da guerra dos castelos (aba Castelos). O placar é consultado uma vez ao abrir o app (para mostrar ou esconder o botão),
+  com a aba aberta e, se os avisos estiverem ligados e houver uma conta, a cada 5 minutos; nada é enviado além do nome da liga.
 - **Site público de preços da comunidade:** preços da aba Economia e do price check.
 - **Sites de builds:** só quando você importa ou segue uma build.
 - **GitHub:** procurar e baixar atualizações (dá para desligar em Configurações → Versão).
@@ -16,7 +17,7 @@ Guia do Exilado does not collect or send personal data. No telemetry or ads. Sig
 
 ## Who the app talks to
 
-- **Official Path of Exile site:** trade, prices and item images.
+- **Official Path of Exile site:** trade, prices, item images and the public castle war scoreboard (Castles tab).
 - **Public community price site:** prices for the Economy tab and the price check.
 - **Build sites:** only when you import or follow a build.
 - **GitHub:** checking for and downloading updates (can be turned off in Settings → Version).

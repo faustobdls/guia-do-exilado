@@ -2,7 +2,7 @@
 // The app never sees the password; the session cookie only goes to the official trade site and is DPAPI-encrypted on disk.
 const { BrowserWindow, session, shell } = require('electron');
 const shared = require('../app/shared.cjs');
-const { dlog } = require('../app/debug-log.cjs');
+const { dlog, logUrl } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
 const { sessionDays, sessionCookieChange } = require('../app/security.cjs');
 
@@ -95,7 +95,7 @@ async function applySessionDays(renew) {
 
 function openOutside(url) {
   if (/^(https|steam):/i.test(url)) void shell.openExternal(url);
-  dlog('trade login: aberto fora da janela', { url: String(url).slice(0, 80) });
+  dlog('trade login: aberto fora da janela', { url: logUrl(url) });
 }
 
 function isLoginHost(url) {
@@ -243,7 +243,7 @@ function login() {
     dlog('trade login: redirecionado para site fora da lista', { host });
   });
   win.webContents.on('did-fail-load', (_ev, code, desc, url, isMain) => {
-    if (isMain && code !== -3) dlog('trade login: página não abriu', { code, desc, url: String(url).slice(0, 80) });
+    if (isMain && code !== -3) dlog('trade login: página não abriu', { code, desc, url: logUrl(url) });
   });
   win.webContents.on('did-navigate', async (_ev, url) => {
     let u;

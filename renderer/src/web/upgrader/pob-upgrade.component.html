@@ -265,7 +265,7 @@
         <p class="empty">{{ 'pob.up.r.empty' | t }}</p>
       } @else {
         <div class="split">
-          <div class="list" role="listbox" [attr.aria-label]="'pob.up.r.title' | t">
+          <div class="list" role="listbox" appSlideInd=".row.on" slideAxis="y" [attr.aria-label]="'pob.up.r.title' | t">
             @for (it of items(); track it.id; let i = $index) {
               <button class="row" role="option" [class.on]="active()?.id === it.id" [attr.aria-selected]="active()?.id === it.id" (click)="selectedId.set(it.id)">
                 <span class="rank">{{ i + 1 }}</span>

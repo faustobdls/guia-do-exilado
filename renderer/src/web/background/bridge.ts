@@ -4,6 +4,8 @@ import type { AppConfig } from './models';
 import type { FollowBuild, FollowLibrary, FollowLibraryBuild } from '../../../../ipc/models';
 import { demoFollowBuild } from '../builds/follow/follow-demo';
 import { demoLiveCard, demoLiveState } from '../live-search/live-demo';
+import { demoCastlesCard, demoCastlesState } from '../castles/castles-demo';
+import { demoAuthorFilters } from '../lootfilter/lootfilter-author-demo';
 
 export type * from '../../../../ipc/types';
 
@@ -91,6 +93,8 @@ function browserFallback(): ExiladoBridge {
       hide: () => {},
       interactive: () => {},
       craftOfExile: () => {},
+      openInSimulator: () => {},
+      onOpenInSimulator: noop,
     },
     compare: { onState: noop, size: () => {}, close: () => {}, pin: () => {}, dragStart: () => {}, dragEnd: () => {}, openFromItem: () => {}, translated: () => {} },
     pob: {
@@ -323,7 +327,7 @@ function browserFallback(): ExiladoBridge {
     // Browser test: #/ferramentas?tab=live&demo=1 and #/live-card?demo=1 (add &panel=1 for the list) use sample data (live-demo.ts).
     live: ((): ExiladoBridge['live'] => {
       const demo = () => /[?&]demo=1/.test(location.hash);
-      const empty = { searches: [], found: [], max: 3, runMs: 30 * 60 * 1000, warnMs: 2 * 60 * 1000 };
+      const empty = { searches: [], found: [], max: 10, runMs: 60 * 60 * 1000, warnMs: 2 * 60 * 1000 };
       const state = async () => ({ ok: true as const, data: demo() ? demoLiveState() : empty });
       const fail = async () => ({ ok: false as const, error: appOnly() });
       return {
@@ -350,6 +354,31 @@ function browserFallback(): ExiladoBridge {
       };
     })(),
 
+    // --- slot: castles ---
+    // Browser test: #/castelos?demo=1 and #/castles-card?demo=1 use sample data (castles-demo.ts).
+    castles: ((): ExiladoBridge['castles'] => {
+      const demo = () => /[?&]demo=1/.test(location.hash);
+      const none = { status: 'no-war' as const, league: '', leagues: [], updatedAt: '', fetchedAt: 0, nextAt: 0, castles: [], events: [], dayStart: null, account: '' };
+      const state = async () => (demo() ? demoCastlesState() : none);
+      return {
+        state,
+        refresh: state,
+        setLeague: async (league) => ({ ...(await state()), league }),
+        watch: () => {},
+        onState: noop,
+        onCard: (cb) => {
+          if (demo()) setTimeout(() => cb(demoCastlesCard()), 0);
+          return () => {};
+        },
+        size: () => {},
+        close: () => {},
+        dragStart: () => {},
+        dragEnd: () => {},
+        pin: () => {},
+        openTab: () => {},
+      };
+    })(),
+
     lootfilter: {
       status: async () => ({ error: 'no-game-folder' as const }),
       pickFolder: async () => ({ error: 'no-game-folder' as const }),
@@ -363,6 +392,9 @@ function browserFallback(): ExiladoBridge {
       fetchUpdate: async () => ({ error: 'no-game-folder' as const }),
       sounds: async () => ({ game: false, custom: [] }),
       sound: async () => ({ error: 'no-game-sounds' as const }),
+      authorList: async () => demoAuthorFilters(/[?&]demo=1/.test(location.hash)),
+      authorCheck: async () => demoAuthorFilters(/[?&]demo=1/.test(location.hash)),
+      authorOpen: async () => demoAuthorFilters(/[?&]demo=1/.test(location.hash)),
       onUpdate: noop,
     },
     pobTrader: {

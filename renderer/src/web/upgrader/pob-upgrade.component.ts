@@ -18,6 +18,7 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { WaystoneTradeService } from '../map-check/waystone-trade.service';
 import { DEFAULT_WEIGHTS, MAX_PAGES, PobUpgradeStore } from './pob-upgrade.store';
 import { IconComponent } from '../ui/icon.component';
+import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 
 // Same limit as PoB2.
@@ -27,7 +28,7 @@ const GROUP_ICON: Record<string, string> = { offense: 'swords', defense: 'shield
 
 @Component({
   selector: 'app-pob-upgrade',
-  imports: [TPipe, IconComponent, FormsModule, NgTemplateOutlet, SelectComponent],
+  imports: [TPipe, IconComponent, FormsModule, NgTemplateOutlet, SelectComponent, SlideIndicatorDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pob-upgrade.component.html',
   styleUrl: './pob-upgrade.component.scss',
