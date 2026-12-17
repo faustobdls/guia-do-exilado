@@ -278,7 +278,11 @@ if (!trade) {
   if (!translate) note('Sem trade-data-pt.json: itens em português pulados.');
   const plans = new Map();
   for (const f of usable) for (const range of [EXACT, BROAD]) for (const preset of ['pseudo', 'base']) plans.set(`${f.name}|${range}|${preset}`, buildPlan(read(f.name), data, range, preset));
-  const plan = (n, range = BROAD, preset = 'pseudo') => plans.get(`${n}|${range}|${preset}`);
+  const plan = (n, range = BROAD, preset = 'pseudo') => {
+    // An item of docs/EXEMPLOS_ITENS.md (not in git) has no plan here: fixtureText skips the test instead of failing.
+    if (!plans.has(`${n}|${range}|${preset}`)) fixtureText(fixtures, n);
+    return plans.get(`${n}|${range}|${preset}`);
+  };
 
   for (const f of usable) {
     test(`${f.name}: filtros criados nos 4 modos (exato/amplo x pseudo/base) com faixas válidas`, () => {
