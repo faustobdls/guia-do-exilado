@@ -51,6 +51,18 @@
     }
   }
 </div>
+<div class="belt">
+  @for (d of belt(); track d.empty ? d.slot : d.view.slot) {
+    @if (d.empty) {
+      <div class="slot empty">
+        <span class="art" aria-hidden="true"></span>
+        <span class="sn">{{ d.label | t }}</span>
+      </div>
+    } @else {
+      <ng-container *ngTemplateOutlet="slotTpl; context: { $implicit: d.view }" />
+    }
+  }
+</div>
 @if (extras().length) {
   <div class="extras">
     @for (v of extras(); track v.slot) {

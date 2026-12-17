@@ -481,6 +481,8 @@ export const PT_BR: Record<string, string> = {
   'follow.slot.ring': 'Anel',
   'follow.slot.belt': 'Cinto',
   'follow.slot.flask': '{g:flask}',
+  'follow.slot.flaskLife': '{g:flask} de vida',
+  'follow.slot.flaskMana': '{g:flask} de mana',
   'follow.slot.charm': '{g:charm}',
   'follow.tree.title': 'Árvore · {stage}',
   'follow.tree.total': '{n} pontos no total',

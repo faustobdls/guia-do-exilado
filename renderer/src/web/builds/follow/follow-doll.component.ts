@@ -90,6 +90,16 @@ const BASE_ICON: readonly [RegExp, string][] = [
   [/talisman/i, 'talisman'],
 ];
 
+// Flasks and charms always show their places, empty or not: life and mana flask, then up to six charms.
+const CHARM_SLOTS = 6;
+const BELT_ROW: readonly { slot: string; label: string }[] = [
+  { slot: 'flask1', label: 'follow.slot.flaskLife' },
+  { slot: 'flask2', label: 'follow.slot.flaskMana' },
+  ...Array.from({ length: CHARM_SLOTS }, (_, i) => ({ slot: `charm${i + 1}`, label: 'follow.slot.charm' })),
+];
+// Where a flask goes by its base: life first and mana second, as in the game.
+const flaskPlace = (i: FollowItem) => (/mana/i.test(i.base || i.name) ? 'flask2' : /life/i.test(i.base || i.name) ? 'flask1' : '');
+
 // Unnamed items are told apart by their mods when spotting what changed between stages.
 const itemKey = (i: FollowItem) => i.name || i.mods.join('|');
 
@@ -163,7 +173,25 @@ export class FollowDollComponent {
       return view ? { empty: false, view } : { empty: true, slot, area, label: labelOf(slot) };
     });
   });
-  protected readonly extras = computed(() => this.views().filter((v) => !v.area && !v.set));
+  protected readonly belt = computed<DollSlot[]>(() => {
+    const at = new Map<string, SlotView>();
+    const place = (v: SlotView, wanted: string[]) => {
+      const free = wanted.find((s) => BELT_ROW.some((b) => b.slot === s) && !at.has(s));
+      if (free) at.set(free, v);
+    };
+    const flasks = this.views().filter((v) => /^flask\d+$/.test(v.slot));
+    // Known kinds first, so a source that numbered them otherwise still shows life then mana.
+    for (const v of flasks.filter((f) => flaskPlace(f.item))) place(v, [flaskPlace(v.item), v.slot, 'flask1', 'flask2']);
+    for (const v of flasks.filter((f) => !flaskPlace(f.item))) place(v, [v.slot, 'flask1', 'flask2']);
+    const charmPlaces = BELT_ROW.map((b) => b.slot).filter((s) => s.startsWith('charm'));
+    for (const v of this.views().filter((x) => /^charm\d+$/.test(x.slot))) place(v, [v.slot, ...charmPlaces]);
+    return BELT_ROW.map((b): DollSlot => {
+      const view = at.get(b.slot);
+      return view ? { empty: false, view } : { empty: true, slot: b.slot, area: '', label: b.label };
+    });
+  });
+  private readonly inBelt = computed(() => new Set(this.belt().flatMap((d) => (d.empty ? [] : [d.view]))));
+  protected readonly extras = computed(() => this.views().filter((v) => !v.area && !v.set && !this.inBelt().has(v)));
   protected readonly newCount = computed(() => this.views().filter((v) => v.isNew).length);
 
   constructor() {
