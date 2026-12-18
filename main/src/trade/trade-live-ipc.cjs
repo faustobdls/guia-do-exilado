@@ -101,6 +101,18 @@ function tokenExp(token) {
   }
 }
 
+// Only what the hover tooltip draws (same fields the price check tooltip reads).
+const TIP_FIELDS = ['name', 'typeLine', 'baseType', 'rarity', 'frameType', 'ilvl', 'icon', 'corrupted', 'mirrored', 'sanctified', 'identified',
+  'stackSize', 'maxStackSize', 'properties', 'requirements', 'sockets', 'socketedItems', 'enchantMods', 'runeMods', 'implicitMods',
+  'fracturedMods', 'desecratedMods', 'explicitMods', 'craftedMods', 'mutatedMods', 'descrText', 'secDescrText', 'flavourText'];
+
+function tipItem(it) {
+  const out = {};
+  for (const k of TIP_FIELDS) if (it[k] !== undefined) out[k] = it[k];
+  if (out.icon && !/^https:\/\/web\.poecdn\.com\//.test(out.icon)) delete out.icon;
+  return out;
+}
+
 function toRow(search, r, at) {
   const l = r.listing || {};
   const it = r.item || {};
@@ -121,6 +133,7 @@ function toRow(search, r, at) {
     travelToken,
     whisper,
     tokenExp: tokenExp(travelToken),
+    item: tipItem(it),
   };
 }
 
@@ -193,7 +206,9 @@ function refreshCard(opts) {
 
 function push() {
   const s = state();
-  for (const w of [shared.mainWin, shared.priceWin]) if (w && !w.isDestroyed()) w.webContents.send('live:state', s);
+  if (shared.mainWin && !shared.mainWin.isDestroyed()) shared.mainWin.webContents.send('live:state', s);
+  // The price window only shows the search list: no item boxes.
+  if (shared.priceWin && !shared.priceWin.isDestroyed()) shared.priceWin.webContents.send('live:state', { ...s, found: s.found.map(({ item, ...r }) => r) });
   refreshCard();
 }
 

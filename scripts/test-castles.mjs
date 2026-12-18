@@ -310,6 +310,8 @@ await test('histórico: placar do começo do dia vira na troca de data', () => {
   assert.equal(store.data.leagues[0][1].day, localDay(now));
   const again = new CastlesHistory({ store, now: () => now });
   assert.deepEqual(again.view(L).dayStart, { Ezomyte: 1, Maraketh: 1, Karui: 1 });
+  // A league seen with a war in an earlier run: the tab button can show before the first answer.
+  assert.deepEqual([again.has(L), again.has('Standard')], [true, false]);
 });
 
 await test('histórico: eventos das últimas 24 h, mais novos primeiro, com teto', () => {

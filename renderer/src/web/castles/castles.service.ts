@@ -11,9 +11,9 @@ export class CastlesService {
   private started = false;
 
   readonly state = signal<CastlesState | null>(null);
-  // The nav button waits for the first good answer and hides again when the league has no war.
+  // The nav button shows at once for a league that had a war before, else after the first good answer; it hides when the league has no war.
   private readonly seenOk = signal(false);
-  readonly available = computed(() => this.seenOk() && this.state()?.status !== 'no-war');
+  readonly available = computed(() => (this.seenOk() || this.state()?.known === true) && this.state()?.status !== 'no-war');
   readonly busy = signal(false);
   // The last button action failed (league change refused, no answer): the hero shows a short line.
   readonly failed = signal(false);

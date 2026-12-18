@@ -219,6 +219,7 @@ contextBridge.exposeInMainWorld('exilado', {
     dragStart: () => ipcRenderer.send('live:card-drag-start'),
     dragEnd: () => ipcRenderer.send('live:card-drag-end'),
     pin: (pinned) => ipcRenderer.send('live:card-pin', !!pinned),
+    tip: (item, rowTop) => ipcRenderer.send('live:tip', item ?? null, Number(rowTop) || 0),
   },
 
   // --- slot: castles ---

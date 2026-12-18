@@ -9,7 +9,7 @@ const { JsonStore } = require('../host-files/store.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const castlesWindow = require('../windowing/castles-window.cjs');
-const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, isMine, cleanAccount, LEAGUE_RE } = require('./castles.cjs');
+const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, isMine, cleanAccount, cleanLeague, LEAGUE_RE } = require('./castles.cjs');
 const { CastlesHistory } = require('./castles-history.cjs');
 const tradeAuth = require('../trade/trade-auth.cjs');
 
@@ -79,7 +79,7 @@ function errorText(code) {
 function state() {
   const v = watcher.view();
   const h = history.view(v.league);
-  const s = { status: v.status, league: v.league, leagues: v.leagues, updatedAt: v.updatedAt, fetchedAt: v.fetchedAt, nextAt: v.nextAt, castles: v.castles, events: h.events, dayStart: h.dayStart, account: account() };
+  const s = { status: v.status, league: v.league, leagues: v.leagues, updatedAt: v.updatedAt, fetchedAt: v.fetchedAt, nextAt: v.nextAt, castles: v.castles, events: h.events, dayStart: h.dayStart, account: account(), known: history.has(v.league || cleanLeague(currentLeague())) };
   return v.status === 'error' ? { ...s, error: errorText(v.error) } : s;
 }
 

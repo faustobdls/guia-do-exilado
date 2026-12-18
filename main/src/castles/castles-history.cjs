@@ -75,6 +75,11 @@ class CastlesHistory {
     this.save();
   }
 
+  // Saved only after a reply with a war, so the tab button can show before this run's first answer.
+  has(league) {
+    return this.leagues.has(league);
+  }
+
   view(league) {
     const at = this.now();
     const e = this.entry(league);
