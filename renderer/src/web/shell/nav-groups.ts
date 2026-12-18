@@ -1,10 +1,12 @@
-// Top bar: four groups on the first row, the screens of the chosen group on the second.
-export type NavGroupId = 'progress' | 'items' | 'market' | 'utilities';
+// Side menu: every screen is always visible, under its group's caption.
+export type NavGroupId = 'progress' | 'items' | 'market' | 'more';
 
 export interface NavLink {
   readonly path: string;
   // Screens that live inside /ferramentas are picked by ?tab=.
   readonly tab?: string;
+  // Other ?tab= values shown as tabs inside the same screen (Tools: Alarms and Notes).
+  readonly alsoTabs?: readonly string[];
   readonly icon: string;
   readonly label: string;
 }
@@ -15,9 +17,11 @@ export interface NavGroup {
   readonly links: readonly NavLink[];
 }
 
-const TOOLS = '/ferramentas';
+export const TOOLS = '/ferramentas';
 // /ferramentas with no ?tab= opens Macros.
 const TOOLS_DEFAULT_TAB = 'macros';
+// The tabs shown inside the Tools screen; Craft, Anoints and Live search have their own menu entries.
+export const TOOLS_PAGE_TABS: readonly string[] = ['macros', 'alarm', 'notes'];
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -50,13 +54,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
-    id: 'utilities',
-    label: 'nav.group.utilities',
-    links: [
-      { path: TOOLS, tab: 'macros', icon: 'chat', label: 'tools.tab.macros' },
-      { path: TOOLS, tab: 'alarm', icon: 'timer', label: 'tools.tab.alarm' },
-      { path: TOOLS, tab: 'notes', icon: 'scroll', label: 'tools.tab.notes' },
-    ],
+    id: 'more',
+    label: 'nav.group.more',
+    links: [{ path: TOOLS, tab: 'macros', alsoTabs: ['alarm', 'notes'], icon: 'wrench', label: 'nav.tools' }],
   },
 ];
 
@@ -65,13 +65,15 @@ export interface NavMatch {
   readonly link: NavLink;
 }
 
+const linkTabs = (l: NavLink): readonly (string | null)[] => [l.tab ?? null, ...(l.alsoTabs ?? [])];
+
 // Finds the screen for a path like '/ferramentas' plus its ?tab=; null for screens outside the groups (Help, Settings, Castles).
 export function findNav(path: string, tab: string | null): NavMatch | null {
-  // An unknown ?tab= opens Macros in the Tools screen, so the bar must point there too.
-  const known = tab && NAV_GROUPS.some((g) => g.links.some((l) => l.path === TOOLS && l.tab === tab));
+  // An unknown ?tab= opens Macros in the Tools screen, so the menu must point there too.
+  const known = tab && NAV_GROUPS.some((g) => g.links.some((l) => l.path === TOOLS && linkTabs(l).includes(tab)));
   const wanted = path === TOOLS ? (known ? tab : TOOLS_DEFAULT_TAB) : null;
   for (const group of NAV_GROUPS) {
-    const link = group.links.find((l) => l.path === path && (l.tab ?? null) === wanted);
+    const link = group.links.find((l) => l.path === path && linkTabs(l).includes(wanted));
     if (link) return { group, link };
   }
   return null;

@@ -26,12 +26,18 @@ import { CastlesService } from '../castles/castles.service';
 import { CastlesCrestComponent } from '../castles/castles-art.component';
 import { MotionService } from '../ui/motion.service';
 import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
-import { NAV_GROUPS, NavGroup, NavGroupId, NavLink, findNav, linkKey } from './nav-groups';
+import { NAV_GROUPS, NavLink, findNav, linkKey } from './nav-groups';
 
 // Same limits as appZoom() in main/src/windowing/zoom.cjs.
 const MIN_SCALE = 0.8;
 const MAX_SCALE = 1.6;
 const CAPTION_BUTTONS_PX = 138;
+// Screens with their own side list: the menu shrinks to icons there and opens over the screen on hover.
+const OWN_SIDE_LIST: readonly string[] = ['/economia', '/filtro'];
+// Below this width (CSS px) the menu does the same, so the screen keeps its room.
+const NARROW_QUERY = '(max-width: 1400px)';
+// Screens outside the menu still name themselves in the bar on top.
+const LONE_PAGES: Readonly<Record<string, string>> = { '/ajuda': 'nav.help', '/configuracoes': 'nav.settings', '/castelos': 'nav.castles' };
 
 @Component({
   selector: 'app-shell',
@@ -75,7 +81,6 @@ export class ShellComponent {
 
   protected readonly castlesUnderAttack = computed(() => this.castles.mine().some((c) => c.underAttack));
 
-  // One row: the four groups, or the screens of the open group with a Back button.
   protected readonly groups = NAV_GROUPS;
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -84,15 +89,25 @@ export class ShellComponent {
     ),
     { initialValue: this.router.url },
   );
-  protected readonly current = computed(() => {
+  private readonly path = computed(() => {
     const tree = this.router.parseUrl(this.url());
     const segments = tree.root.children['primary']?.segments ?? [];
-    return findNav('/' + segments.map((s) => s.path).join('/'), tree.queryParamMap.get('tab'));
+    return { path: '/' + segments.map((s) => s.path).join('/'), tab: tree.queryParamMap.get('tab') };
   });
-  // null = the groups are showing; otherwise the open group's screens are.
-  private readonly openId = signal<NavGroupId | null>(null);
-  protected readonly openGroup = computed(() => this.groups.find((g) => g.id === this.openId()) ?? null);
+  protected readonly current = computed(() => findNav(this.path().path, this.path().tab));
+  protected readonly crumb = computed(() => {
+    const cur = this.current();
+    if (cur) return { group: cur.group.label, page: cur.link.label };
+    const lone = LONE_PAGES[this.path().path];
+    return lone ? { group: 'nav.group.app', page: lone } : null;
+  });
   protected readonly linkKey = linkKey;
+  // Icons only: the choice is kept in the config.
+  protected readonly mini = computed(() => !!this.cfgSvc.config().ui.sideMini);
+  private readonly narrowQuery = window.matchMedia(NARROW_QUERY);
+  private readonly narrow = signal(this.narrowQuery.matches);
+  // A menu collapsed on purpose is already icons only.
+  protected readonly autoMini = computed(() => !this.mini() && (this.narrow() || OWN_SIDE_LIST.includes(this.path().path)));
 
   constructor() {
     // First run: the Help start page opens with the welcome.
@@ -107,11 +122,6 @@ export class ShellComponent {
     inject(FollowService).init();
     this.lootfilterNotice.init();
     this.castles.init();
-    // Opening a screen (click, shortcut or link) shows its group's screens; Back is a view change only.
-    effect(() => {
-      const cur = this.current();
-      if (cur) this.openId.set(cur.group.id);
-    });
     const pob = inject(PobService);
     const unsub = bridge.pobTrader.onOpenFromItem((payload) => {
       if (!payload?.raw) return;
@@ -124,18 +134,17 @@ export class ShellComponent {
       craft.pendingImport.set(payload.raw);
       void this.router.navigateByUrl('/ferramentas?tab=craft');
     });
+    const onNarrow = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
+    this.narrowQuery.addEventListener('change', onNarrow);
     inject(DestroyRef).onDestroy(() => {
       unsub();
       unsubCraft();
+      this.narrowQuery.removeEventListener('change', onNarrow);
     });
   }
 
-  protected showGroup(group: NavGroup): void {
-    this.openId.set(group.id);
-  }
-
-  protected backToGroups(): void {
-    this.openId.set(null);
+  protected toggleMini(): void {
+    this.cfgSvc.patch('ui', { sideMini: !this.mini() });
   }
 
   protected isActive(link: NavLink): boolean {

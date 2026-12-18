@@ -120,23 +120,22 @@ export const HELP_PT: HelpSection[] = [
         text: 'Para utilizar uma busca, copie o Regex gerado, abra o vendedor ou o baú no jogo e pressione [[k:Ctrl+F]] seguido de [[k:Ctrl+V]]. O contador de caracteres ajuda a respeitar o limite de 250 caracteres do jogo.',
       },
       { t: 'h', text: 'Vendedor' },
-      { t: 'p', text: 'A ferramenta é dividida em três seções:' },
+      { t: 'p', text: 'No alto ficam as categorias (Vendedor, Mapas, Tablets, Relíquias e Bases de itens) e, ao lado, duas telas:' },
       {
         t: 'list',
         items: [
-          '**Criar**: monte suas próprias buscas escolhendo os equipamentos e modificadores que deseja encontrar. Você pode copiar, salvar ou adicionar a busca aos favoritos.',
-          '**Biblioteca**: disponibiliza buscas prontas para facilitar a campanha, como botas com velocidade de movimento e modificadores importantes para cada tipo de arma. Você também pode personalizá-las de acordo com sua build.',
-          '**Salvos**: reúne todas as buscas que você criou ou salvou. Aqui você pode editar, copiar, excluir ou adicionar uma busca ao menu rápido ([[hk:regexMenu]]). Também é possível importar e exportar suas buscas.',
+          '**Criar busca**: escolha o que você quer encontrar. O painel **Sua busca** mostra o que foi marcado, o Regex pronto e os botões para copiar e salvar.',
+          '**Minhas buscas**: todas as suas buscas num lugar só, com **Copiar**, **Trade** e **Editar**. A estrela coloca a busca no menu rápido ([[hk:regexMenu]]). Embaixo ficam as **Buscas prontas** do vendedor, para a campanha.',
         ],
       },
       { t: 'h', text: 'Tablets, Relics e Bases de itens' },
       {
         t: 'p',
-        text: 'Além dos equipamentos da campanha, você também pode criar buscas específicas para Tablets, Relics e bases de itens.',
+        text: 'Escolha o tipo, a raridade e os modificadores. Um clique marca **Quero**, o segundo marca **Não quero** e o terceiro desmarca. Em **Precisa ter** você escolhe se o item precisa ter todos, pelo menos alguns ou qualquer um dos modificadores.',
       },
       {
         t: 'p',
-        text: 'Selecione o tipo de item, a raridade e os modificadores que deseja encontrar. Essas buscas são úteis tanto para organizar o baú quanto para identificar itens interessantes para sua estratégia de farm ou craft.',
+        text: 'A mesma busca serve para o baú e para o trade: **Copiar regex** leva para o jogo e **Abrir no Trade** abre o site com as mesmas escolhas.',
       },
       { t: 'h', text: 'Menu rápido' },
       {
@@ -468,7 +467,7 @@ export const HELP_PT: HelpSection[] = [
     icon: 'sliders',
     title: 'Ferramentas',
     short: 'Funções menores do dia a dia.',
-    intro: 'Funções menores que ajudam no dia a dia do jogo. Elas ficam nos grupos da barra de cima: Craft e Instill em **Itens**; Economia e Busca ao vivo em **Mercado**; Macros, Alarmes e Notas em **Utilidades**.',
+    intro: 'Funções menores que ajudam no dia a dia do jogo. Elas ficam no menu ao lado: Craft e Instill em **Itens**; Economia e Busca ao vivo em **Mercado**; Macros, Alarmes e Notas em **Ferramentas**.',
     blocks: [
       { t: 'h', text: 'Macros' },
       {

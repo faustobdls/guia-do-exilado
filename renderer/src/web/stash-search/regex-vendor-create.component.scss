@@ -1,0 +1,25 @@
+.mid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 0 4px;
+  scrollbar-width: thin;
+}
+
+// The vendor lists keep their own look; inside the card they lose the column divider.
+:host ::ng-deep {
+  .mid .col.mods {
+    border-left: 0;
+    padding: 0 16px 14px;
+  }
+  .left .col.equip {
+    padding: 0 6px 0 0;
+  }
+}
+
+@container rx-create (max-width: 950px) {
+  .left {
+    display: block;
+  }
+}

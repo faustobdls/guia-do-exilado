@@ -434,7 +434,7 @@ function browserFallback(): ExiladoBridge {
       logout: async () => ({ ok: false, error: appOnly() }),
       whisper: () => {},
       travel: async () => ({ ok: false, error: appOnly() }),
-      logUnmatched: (list) => console.warn('trade: linhas sem id no site', list),
+      logUnmatched: (list) => console.warn('trade: lines with no site id', list),
     },
     widgets: {
       sendState: () => {},

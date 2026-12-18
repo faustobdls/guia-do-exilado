@@ -120,23 +120,22 @@ export const HELP_EN: HelpSection[] = [
         text: 'To use a search, copy the generated Regex, open the vendor or the stash in the game and press [[k:Ctrl+F]] followed by [[k:Ctrl+V]]. The character counter helps you stay within the game limit of 250 characters.',
       },
       { t: 'h', text: 'Vendor' },
-      { t: 'p', text: 'The tool is split into three sections:' },
+      { t: 'p', text: 'The categories sit at the top (Vendor, Maps, Tablets, Relics and Item bases), with two screens beside them:' },
       {
         t: 'list',
         items: [
-          '**Create**: build your own searches by picking the gear and modifiers you want to find. You can copy, save or add the search to your favorites.',
-          '**Library**: ready-made searches that make the campaign easier, such as boots with movement speed and key modifiers for each weapon type. You can also adjust them to fit your build.',
-          '**Saved**: all the searches you created or saved. Here you can edit, copy, delete or add a search to the quick menu ([[hk:regexMenu]]). You can also import and export your searches.',
+          '**Create search**: pick what you want to find. The **Your search** panel shows what you marked, the ready Regex and the buttons to copy and save.',
+          '**My searches**: all your searches in one place, with **Copy**, **Trade** and **Edit**. The star adds the search to the quick menu ([[hk:regexMenu]]). Below are the vendor **Ready-made searches** for the campaign.',
         ],
       },
       { t: 'h', text: 'Tablets, Relics and Item bases' },
       {
         t: 'p',
-        text: 'Besides campaign gear, you can also create searches made for Tablets, Relics and item bases.',
+        text: 'Pick the type, the rarity and the modifiers. One click marks **Want**, the second marks **Don\'t want** and the third clears it. In **Must have** you choose whether the item needs all, at least some or any of the modifiers.',
       },
       {
         t: 'p',
-        text: 'Pick the item type, the rarity and the modifiers you want to find. These searches are useful both to organize your stash and to spot interesting items for your farming or crafting strategy.',
+        text: 'The same search works for the stash and for trade: **Copy regex** takes it to the game and **Open on Trade** opens the site with the same choices.',
       },
       { t: 'h', text: 'Quick menu' },
       {
@@ -468,7 +467,7 @@ export const HELP_EN: HelpSection[] = [
     icon: 'sliders',
     title: 'Tools',
     short: 'Small everyday tools.',
-    intro: 'Smaller features that help with everyday play. They live in the top bar groups: Craft and Instill in **Items**; Economy and Live search in **Market**; Macros, Alarms and Notes in **Utilities**.',
+    intro: 'Smaller features that help with everyday play. They live in the side menu: Craft and Instill in **Items**; Economy and Live search in **Market**; Macros, Alarms and Notes in **Tools**.',
     blocks: [
       { t: 'h', text: 'Macros' },
       {
