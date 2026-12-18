@@ -10,6 +10,10 @@ export interface TreeStagePaint {
   set1?: ReadonlySet<number>;
   set2?: ReadonlySet<number>;
   set3?: ReadonlySet<number>;
+  // Attribute picked on the "+5 to any Attribute" points, with the letter shown on each.
+  attrs?: ReadonlyMap<number, string>;
+  // An ascendancy name paints only that ascendancy, framed whole; null or missing = the main tree.
+  ascendancy?: string | null;
 }
 
 const GREY_LINE = '#2e2a24';
@@ -36,7 +40,8 @@ function addSegment(ctx: CanvasPath, s: Segment): void {
   ctx.arc(s.cx, s.cy, s.r, s.start, s.end, s.ccw);
 }
 
-const mainTree = (n: GeoNode | undefined): n is GeoNode => !!n && visibleIn(n, null);
+const shownIn = (ascendancy: string | null) => (n: GeoNode | undefined): n is GeoNode => !!n && visibleIn(n, ascendancy);
+const mainTree = shownIn(null);
 
 // Main-tree points of the stage (the ascendancy sits elsewhere on the tree and is only counted).
 export function stagePoints(tree: GeoTree, nodes: ReadonlySet<number>): { main: number; ascendancy: number } {
@@ -51,14 +56,14 @@ export function stagePoints(tree: GeoTree, nodes: ReadonlySet<number>): { main: 
   return { main, ascendancy };
 }
 
-function frame(tree: GeoTree, ids: Iterable<number>): { cx: number; cy: number; span: number } | null {
+function frame(tree: GeoTree, ids: Iterable<number>, shown = mainTree, minSpan = MIN_SPAN): { cx: number; cy: number; span: number } | null {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
   for (const id of ids) {
     const n = tree.nodes[String(id)];
-    const p = mainTree(n) ? nodePosition(tree, n) : null;
+    const p = shown(n) ? nodePosition(tree, n) : null;
     if (!p) continue;
     minX = Math.min(minX, p.x);
     minY = Math.min(minY, p.y);
@@ -66,7 +71,7 @@ function frame(tree: GeoTree, ids: Iterable<number>): { cx: number; cy: number; 
     maxY = Math.max(maxY, p.y);
   }
   if (!Number.isFinite(minX)) return null;
-  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, span: Math.max(MIN_SPAN, maxX - minX, maxY - minY) * (1 + PAD * 2) };
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, span: Math.max(minSpan, maxX - minX, maxY - minY) * (1 + PAD * 2) };
 }
 
 // Zoom chosen by the player: scale 1 = whole tree, centre in tree units. null = fit the stage's points.
@@ -126,7 +131,9 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const taken = new Set(p.nodes);
   if (p.startNode != null) taken.add(p.startNode);
-  const f = treeFrame(p.tree, taken, width, height, view);
+  const asc = p.ascendancy ?? null;
+  const shown = asc ? shownIn(asc) : mainTree;
+  const f = asc ? ascendancyFrame(p.tree, asc, width, height) : treeFrame(p.tree, taken, width, height, view);
   if (!f) return null;
   const unit = f.unit;
   ctx.setTransform(unit * dpr, 0, 0, unit * dpr, (width / 2 - f.cx * unit) * dpr, (height / 2 - f.cy * unit) * dpr);
@@ -145,7 +152,7 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
   // The class start counts as taken before: its first line is new only when the point it reaches is.
   const wasBefore = (id: number) => id === p.startNode || p.before.has(id);
   for (const n of nodes) {
-    if (!mainTree(n)) continue;
+    if (!shown(n)) continue;
     const at = nodePosition(p.tree, n);
     if (at) pos.set(n.id, at);
   }
@@ -202,7 +209,9 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
       ctx.fill();
       continue;
     }
-    ctx.arc(at.x, at.y, Math.max(px(kind === 'normal' ? 3 : 4.5), r), 0, Math.PI * 2);
+    const letter = p.attrs?.get(n.id);
+    // Attribute points are drawn a little bigger, so the letter of the pick reads.
+    ctx.arc(at.x, at.y, Math.max(px(letter ? 5.5 : kind === 'normal' ? 3 : 4.5), r), 0, Math.PI * 2);
     const set = setOf(n.id);
     ctx.fillStyle = set === 1 ? SET1 : set === 2 ? SET2 : set === 3 ? SET3 : p.before.has(n.id) ? KEPT : ADDED;
     ctx.fill();
@@ -211,6 +220,23 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
     ctx.strokeStyle = freshSet ? ADDED : 'rgba(0, 0, 0, 0.75)';
     ctx.lineWidth = px(freshSet ? 2 : 1);
     ctx.stroke();
+    if (letter) {
+      ctx.fillStyle = '#14110d';
+      ctx.font = `700 ${px(8)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(letter, at.x, at.y + px(0.5));
+    }
   }
   return f;
+}
+
+// The whole ascendancy, taken or not, fills the box: it is small and has no zoom.
+function ascendancyFrame(tree: GeoTree, ascendancy: string, width: number, height: number): TreeFrame | null {
+  const shown = shownIn(ascendancy);
+  const all = Object.values(tree.nodes).filter(shown).map((n) => n.id);
+  const fit = frame(tree, all, shown, 0);
+  if (!fit || width <= 0 || height <= 0) return null;
+  const base = Math.min(width, height) / fit.span;
+  return { unit: base, base, scale: 1, cx: fit.cx, cy: fit.cy, fitScale: 1, minScale: 1, maxScale: 1 };
 }

@@ -2,14 +2,17 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRender
 import type { FollowTree } from '../../../../../ipc/models';
 import { bridge, type Pob2Tree } from '../../background/bridge';
 import { PobService } from '../../background/pob.service';
-import { TPipe } from '../../i18n/i18n';
+import { I18n, TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
 import { demoTree } from '../../passive-tree/tree-demo';
+import { ascendancyOf } from '../../passive-tree/tree-diff';
+import { ascendancyInNodes, ascendancyStartOf } from '../../passive-tree/tree-scene';
 import { paintStageTree, stagePoints, type TreeFrame, type TreeView } from './follow-tree-paint';
 
 type TreeState = { kind: 'loading' } | { kind: 'ready'; tree: Pob2Tree } | { kind: 'none' };
 
 const DEMO_VERSION = 'demo';
+const ATTRS = ['str', 'dex', 'int'] as const;
 
 @Component({
   selector: 'app-follow-tree',
@@ -44,6 +47,17 @@ const DEMO_VERSION = 'demo';
           <button type="button" class="fit" [disabled]="!view()" (click)="fit()" [title]="'follow.tree.fit' | t">{{ 'follow.tree.fitShort' | t }}</button>
         </div>
       </div>
+      @if (ascName()) {
+        <div class="asc">
+          <div class="asc-h">
+            <span>{{ 'follow.tree.ascTitle' | t: { name: ascName() } }}</span>
+            <span class="muted">{{ (asc() === 1 ? 'follow.tree.ascPts.one' : 'follow.tree.ascPts') | t: { n: asc() } }}@if (prevTree() && ascAdded()) { · <b class="fresh">+{{ ascAdded() }}</b>}</span>
+          </div>
+          <div class="asc-canvas" #abox>
+            <canvas #acv [attr.aria-label]="'follow.tree.ascTitle' | t: { name: ascName() }" role="img"></canvas>
+          </div>
+        </div>
+      }
     }
     <div class="stats">
       @if (prevTree()) {
@@ -51,8 +65,11 @@ const DEMO_VERSION = 'demo';
       } @else {
         <span class="big"><b>{{ total() }}</b> {{ (total() === 1 ? 'follow.tree.points.one' : 'follow.tree.points') | t }}</span>
       }
-      @if (asc()) {
+      @if (asc() && !ascName()) {
         <span class="muted">{{ (asc() === 1 ? 'follow.tree.asc.one' : 'follow.tree.asc') | t: { n: asc() } }}</span>
+      }
+      @if (attrLine()) {
+        <span class="muted">{{ 'follow.tree.attrs' | t: { list: attrLine() } }}</span>
       }
       @if (state().kind === 'ready') {
         <span class="legend">
@@ -79,12 +96,15 @@ const DEMO_VERSION = 'demo';
 })
 export class FollowTreeComponent {
   private readonly pob = inject(PobService);
+  private readonly i18n = inject(I18n);
   readonly tree = input.required<FollowTree>();
   readonly prevTree = input<FollowTree | null>(null);
   readonly title = input('');
 
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   private readonly cv = viewChild<ElementRef<HTMLCanvasElement>>('cv');
+  private readonly abox = viewChild<ElementRef<HTMLElement>>('abox');
+  private readonly acv = viewChild<ElementRef<HTMLCanvasElement>>('acv');
   private readonly width = signal(0);
   protected readonly ZOOM_STEP = 1.25;
   // null = fit the stage's points; once zoomed, the same view stays when the stage changes.
@@ -117,6 +137,38 @@ export class FollowTreeComponent {
     return t ? stagePoints(t, fresh).main : fresh.size;
   });
 
+  // The ascendancy the points are in (the class's one when none is taken yet).
+  private readonly ascId = computed(() => {
+    const t = this.loaded();
+    if (!t) return null;
+    const tr = this.tree();
+    const fromClass = ascendancyOf(t.classes, tr.classId ?? 0, tr.ascendClassId ?? 0);
+    return ascendancyInNodes(t, tr.nodes, fromClass);
+  });
+  protected readonly ascName = computed(() => {
+    const id = this.ascId();
+    if (!id) return '';
+    return this.loaded()?.classes.flatMap((c) => c.ascendancies).find((a) => a.id === id)?.name ?? id;
+  });
+  protected readonly ascAdded = computed(() => {
+    const t = this.loaded();
+    const fresh = new Set([...this.nodes()].filter((id) => !this.before().has(id)));
+    return t ? stagePoints(t, fresh).ascendancy : 0;
+  });
+  // Letter of the attribute picked on each "+5 to any Attribute" point.
+  private readonly attrs = computed(() => {
+    const tr = this.tree();
+    const out = new Map<number, string>();
+    for (const k of ATTRS) for (const id of tr[k] ?? []) out.set(id, this.i18n.t(`follow.tree.attr.${k}.short`));
+    return out;
+  });
+  protected readonly attrLine = computed(() => {
+    const tr = this.tree();
+    return ATTRS.filter((k) => tr[k]?.length)
+      .map((k) => `${tr[k]!.length} ${this.i18n.t(`follow.tree.attr.${k}`)}`)
+      .join(' · ');
+  });
+
   // Another stage hands a new tree object with the same version: no reload (no loading flash).
   private readonly version = computed(() => this.tree().version);
 
@@ -137,7 +189,14 @@ export class FollowTreeComponent {
       const w = this.width() || box.clientWidth;
       const t = this.tree();
       const cls = tree.classes.find((c) => c.id === t.classId);
-      this.frame = paintStageTree(cv, w, box.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: cls?.startNode ?? null, set1: this.set1(), set2: this.set2(), set3: this.set3() }, this.view());
+      this.frame = paintStageTree(cv, w, box.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: cls?.startNode ?? null, set1: this.set1(), set2: this.set2(), set3: this.set3(), attrs: this.attrs() }, this.view());
+      const abox = this.abox()?.nativeElement;
+      const acv = this.acv()?.nativeElement;
+      const asc = this.ascId();
+      if (abox && acv && asc) {
+        ro.observe(abox);
+        paintStageTree(acv, abox.clientWidth, abox.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: ascendancyStartOf(tree, asc), ascendancy: asc });
+      }
     });
   }
 

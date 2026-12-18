@@ -114,6 +114,19 @@ export interface FollowTree {
   set1?: number[];
   set2?: number[];
   set3?: number[];
+  // Attribute picked on each "+5 to any Attribute" point (also listed in nodes).
+  str?: number[];
+  dex?: number[];
+  int?: number[];
+}
+
+// A campaign reward the author picked (Path of Building's quest config).
+export interface FollowQuestChoice {
+  act: number;
+  // '' when the quest is not one the app knows: then quest has area and quest together.
+  area: string;
+  quest: string;
+  reward: string;
 }
 
 export interface FollowStage {
@@ -146,6 +159,8 @@ export interface FollowBuild {
   importedAt: number;
   notes: string;
   stages: FollowStage[];
+  // Rewards picked in the campaign; only Path of Building builds have them.
+  quests?: FollowQuestChoice[];
   // The Upgrader build (PoB file) this build is; null when the source has no PoB (Maxroll, most of Mobalytics).
   pob?: FollowPobLink | null;
 }

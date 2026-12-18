@@ -133,8 +133,17 @@ function cleanBuild(raw) {
     importedAt: Number.isFinite(raw.importedAt) ? raw.importedAt : 0,
     notes: str(raw.notes, MAX.notes),
     stages,
+    ...cleanQuests(raw.quests),
     pob: cleanPob(raw.pob),
   };
+}
+
+const MAX_QUESTS = 20;
+function cleanQuests(v) {
+  const quests = list(v, MAX_QUESTS)
+    .filter((q) => isObj(q) && Number.isInteger(q.act) && q.act > 0 && q.act < 20 && str(q.reward))
+    .map((q) => ({ act: q.act, area: str(q.area), quest: str(q.quest), reward: str(q.reward) }));
+  return quests.length ? { quests } : {};
 }
 
 // Antivirus or another program holding the file for a moment: not a reason to forget the build.

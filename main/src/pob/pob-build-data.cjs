@@ -111,6 +111,12 @@ function weaponSetsOf(body) {
     const ids = nodeList(block(body, `WeaponSet${n}`)?.attrs.nodes);
     if (ids.length) out[`set${n}`] = ids;
   }
+  // The attribute picked on each "+5 to any Attribute" point.
+  const attr = block(body, 'AttributeOverride')?.attrs ?? {};
+  for (const k of ['str', 'dex', 'int']) {
+    const ids = nodeList(attr[`${k}Nodes`]);
+    if (ids.length) out[k] = ids;
+  }
   return out;
 }
 
@@ -227,6 +233,37 @@ function parseBuildMeta(xml) {
   return { className: a.className || '', ascendClassName: asc, level: numberOr(a.level, 0), targetVersion: a.targetVersion || '' };
 }
 
+// Campaign quests where the player picks one reward (PoB's Data/QuestRewards.lua, the ones with Options).
+// PoB keys them "quest" + "Act N" + area + quest, with no separator.
+const QUEST_CHOICES = [
+  ['Valley of the Titans', 'Medallion'],
+  ['Venom Crypts', 'Venom Draught'],
+  ['Eye of Hinekora', 'Tribal Medicine'],
+  ['Halls Of The Dead', "Tawhoa's Test"],
+  ['Halls Of The Dead', "Tasalio's Test"],
+  ['Halls Of The Dead', "Ngamahu's Test"],
+  ['Abandoned Prison', 'Goddess of Justice'],
+  ['Qimah', 'Seven Pillars'],
+];
+
+// The rewards picked in the campaign, from the active config set, in act order.
+function parseQuestChoices(xml) {
+  const config = block(xml, 'Config');
+  if (!config) return [];
+  const sets = blocks(config.body, 'ConfigSet');
+  const active = sets.find((s) => s.attrs.id === (config.attrs.activeConfigSet || '1')) ?? sets[0];
+  const out = [];
+  for (const input of blocks(active ? active.body : config.body, 'Input')) {
+    const m = /^questAct (\d+)(.+)$/.exec(input.attrs.name || '');
+    // A reward with several mods comes as tab-indented lines.
+    const reward = (input.attrs.string || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join('\n');
+    if (!m || !reward || reward === 'None') continue;
+    const known = QUEST_CHOICES.find(([area, quest]) => m[2] === area + quest);
+    out.push({ act: Number(m[1]), area: known ? known[0] : '', quest: known ? known[1] : m[2], reward });
+  }
+  return out.sort((a, b) => a.act - b.act);
+}
+
 function isPobXml(xml) {
   return /^\s*(?:<\?xml[\s\S]*?\?>\s*)?<PathOfBuilding2?\b/.test(String(xml || ''));
 }
@@ -235,4 +272,4 @@ function parseBuildData(xml) {
   return { meta: parseBuildMeta(xml), skillSets: parseSkillSets(xml), treeSpecs: parseTreeSpecs(xml) };
 }
 
-Object.assign(exports, { parseSkillSets, parseTreeSpecs, parseBuildMeta, parseBuildData, parseItem, parseItems, parseNotes, isPobXml });
+Object.assign(exports, { parseSkillSets, parseTreeSpecs, parseBuildMeta, parseBuildData, parseItem, parseItems, parseNotes, parseQuestChoices, isPobXml });

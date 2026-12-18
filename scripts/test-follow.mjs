@@ -251,6 +251,25 @@ same([store.withStageSkip(oneLeft, 'b', true), store.withStageSkip(oneLeft, 'a',
 const kept = (kinds) => store.cleanBuild({ format: model.FOLLOW_FORMAT, id: 'k1', stages: [{ id: 's', title: 'x', items: [{ slot: 'weapon', name: 'W', base: 'Greatsword', rarity: 'rare', mods: ['a', 'b'], implicitCount: 1, kinds }] }] })?.stages[0].items[0].kinds;
 same([kept(['rune', '']), kept(['xyz', 'crafted']), kept(['rune']), kept(['', '']), kept(undefined)], [['rune', ''], ['', 'crafted'], undefined, undefined, undefined], 'origem dos mods: guardada só quando faz sentido');
 
+// --- PoB: attribute picks and campaign choices ---
+const choiceXml = `<PathOfBuilding2><Build className="Duelist" ascendClassName="Martial Artist"/>
+<Tree activeSpec="1"><Spec classId="3" ascendClassId="1" treeVersion="1_0" nodes="10,20,30,40,50">
+<AttributeOverride dexNodes="20" intNodes="" strNodes="10,30,99"/></Spec></Tree>
+<Config activeConfigSet="2"><ConfigSet id="1"><Input name="questAct 3Venom CryptsVenom Draught" string="30% increased Elemental Ailment Threshold"/></ConfigSet>
+<ConfigSet id="2"><Input name="questAct 4Halls Of The DeadNgamahu&apos;s Test" string="+5% to Fire Resistance"/>
+<Input name="questAct 2Valley of the TitansMedallion" string="30% increased Charm Effect Duration&#10;&#9;+1 Charm Slot"/>
+<Input name="questAct 3Venom CryptsVenom Draught" string="None"/><Input name="questAct 1ClearfellBeira" boolean="true"/>
+<Input name="questAct 5Somewhere NewNew Quest" string="+1 to Something"/></ConfigSet></Config></PathOfBuilding2>`;
+same(pobData.parseQuestChoices(choiceXml), [
+  { act: 2, area: 'Valley of the Titans', quest: 'Medallion', reward: '30% increased Charm Effect Duration\n+1 Charm Slot' },
+  { act: 4, area: 'Halls Of The Dead', quest: "Ngamahu's Test", reward: '+5% to Fire Resistance' },
+  { act: 5, area: '', quest: 'Somewhere NewNew Quest', reward: '+1 to Something' },
+], 'escolhas da campanha: config ativa, sem "None" nem as missões sem escolha');
+const choiceBuild = store.cleanBuild({ ...pobFollow.buildFromPobXml(choiceXml, { id: 'ch1' }), id: 'ch1' });
+same(choiceBuild.quests.length, 3, 'escolhas da campanha guardadas na build');
+same([choiceBuild.stages[0].tree.str, choiceBuild.stages[0].tree.dex, choiceBuild.stages[0].tree.int], [[10, 30], [20], undefined], 'atributo escolhido em cada ponto +5 (ponto fora da árvore cai)');
+same(store.cleanBuild({ ...choiceBuild, quests: [{ act: 'x', reward: 'a' }, { act: 2, reward: '' }] }).quests, undefined, 'escolha inválida não é guardada');
+
 // --- notice: new supports grouped by skill ---
 const ng = (name, support = false) => ({ name, support, level: null, gameId: '' });
 const ns = (groups) => ({ groups: groups.map((gems) => ({ label: '', enabled: true, gems })) });

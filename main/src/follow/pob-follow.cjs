@@ -90,6 +90,7 @@ function buildFromPobXml(xml, opts = {}) {
     sourceUrl: opts.sourceUrl,
     importedAt: opts.importedAt,
     notes: pobData.parseNotes(xml),
+    quests: pobData.parseQuestChoices(xml),
     stages,
   });
   return withPobXml(build, xml);

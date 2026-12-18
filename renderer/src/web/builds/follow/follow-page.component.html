@@ -102,6 +102,9 @@
                       <app-follow-tree [tree]="tr" [prevTree]="prev()?.tree ?? null" [title]="stageTitle()" />
                     }
                   }
+                  @if (b.quests?.length) {
+                    <app-follow-quests [quests]="b.quests!" />
+                  }
                 </div>
               }
             </div>

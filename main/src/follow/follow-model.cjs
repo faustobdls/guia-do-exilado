@@ -82,7 +82,8 @@ function slotOf(name) {
 // Weapon set 1, 2 and 3 points (they are in "nodes" too), kept only when present.
 function treeSets(t) {
   const out = {};
-  for (const k of ['set1', 'set2', 'set3']) {
+  // Weapon sets, then the attribute picked on the "+5 to any Attribute" points.
+  for (const k of ['set1', 'set2', 'set3', 'str', 'dex', 'int']) {
     const ids = Array.isArray(t?.[k]) ? t[k].filter((n) => Number.isInteger(n) && n > 0) : [];
     if (ids.length) out[k] = ids;
   }
@@ -123,6 +124,7 @@ function makeBuild(fields) {
     importedAt: Number(fields.importedAt) || 0,
     notes: String(fields.notes || '').trim(),
     stages: (fields.stages || []).filter(hasContent),
+    ...(Array.isArray(fields.quests) && fields.quests.length ? { quests: fields.quests } : {}),
     pob: null,
   };
 }
