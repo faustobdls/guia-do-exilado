@@ -507,6 +507,8 @@ export const EN: Record<string, string> = {
   'follow.tree.tip.new': 'New in this stage',
   'follow.tree.tip.taken': 'Taken in this stage',
   'follow.tree.tip.off': 'Not taken in this stage',
+  'follow.tree.full': 'Show the tree full screen',
+  'follow.tree.fullOff': 'Leave full screen (Esc)',
   'follow.tree.ascTitle': 'Ascendancy · {name}',
   'follow.tree.ascPts': '{n} points',
   'follow.tree.ascPts.one': '1 point',

@@ -507,6 +507,8 @@ export const PT_BR: Record<string, string> = {
   'follow.tree.tip.new': 'Novo nesta etapa',
   'follow.tree.tip.taken': 'Pego nesta etapa',
   'follow.tree.tip.off': 'Não pego nesta etapa',
+  'follow.tree.full': 'Ver a árvore em tela cheia',
+  'follow.tree.fullOff': 'Sair da tela cheia (Esc)',
   'follow.tree.ascTitle': 'Ascendência · {name}',
   'follow.tree.ascPts': '{n} pontos',
   'follow.tree.ascPts.one': '1 ponto',

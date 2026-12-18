@@ -77,6 +77,9 @@ interface NodeTip {
             <app-icon name="minus" [size]="14" />
           </button>
           <button type="button" class="fit" [disabled]="!view()" (click)="fit()" [title]="'follow.tree.fit' | t">{{ 'follow.tree.fitShort' | t }}</button>
+          <button type="button" [class.on]="full()" (click)="toggleFull()" [title]="(full() ? 'follow.tree.fullOff' : 'follow.tree.full') | t" [attr.aria-label]="(full() ? 'follow.tree.fullOff' : 'follow.tree.full') | t" [attr.aria-pressed]="full()">
+            <app-icon [name]="full() ? 'minimize' : 'maximize'" [size]="14" />
+          </button>
         </div>
       </div>
       @if (ascName()) {
@@ -140,6 +143,7 @@ interface NodeTip {
     }
   `,
   styleUrls: ['./follow-box.scss', './follow-tree.component.scss'],
+  host: { '[class.full]': 'full()', '(document:keydown.escape)': 'closeFull($event)' },
 })
 export class FollowTreeComponent {
   private readonly pob = inject(PobService);
@@ -160,6 +164,8 @@ export class FollowTreeComponent {
   private frame: TreeFrame | null = null;
   private aframe: TreeFrame | null = null;
   protected readonly tip = signal<NodeTip | null>(null);
+  // The tree over the whole window, to look at it bigger.
+  protected readonly full = signal(false);
   private drag: { id: number; x: number; y: number } | null = null;
   protected readonly state = signal<TreeState>({ kind: 'loading' });
   private static readonly cache = new Map<string, Promise<Pob2Tree | null>>();
@@ -247,6 +253,19 @@ export class FollowTreeComponent {
         this.aframe = paintStageTree(acv, abox.clientWidth, abox.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: ascendancyStartOf(tree, asc), ascendancy: asc });
       }
     });
+  }
+
+  protected toggleFull(): void {
+    this.tip.set(null);
+    this.full.update((v) => !v);
+  }
+
+  // Esc leaves the big view first (and only that).
+  protected closeFull(e: Event): void {
+    if (!this.full()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.full.set(false);
   }
 
   protected onDouble(e: MouseEvent): void {

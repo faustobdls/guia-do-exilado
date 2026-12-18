@@ -18,6 +18,25 @@
   }
 }
 
+// Big view: the box covers the window; the tree takes what the ascendancy and the legend leave.
+:host(.full) {
+  position: fixed;
+  inset: var(--space-md);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: rgba(16, 14, 12, 0.98);
+  .canvas {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 16rem;
+  }
+  .asc-canvas {
+    height: clamp(10rem, 24vh, 18rem);
+  }
+}
+
 .asc {
   margin-top: var(--space-sm);
 }
@@ -140,6 +159,10 @@
     &:disabled {
       opacity: 0.45;
       cursor: default;
+    }
+    &.on {
+      border-color: var(--copper);
+      color: var(--copper-2);
     }
   }
 }
