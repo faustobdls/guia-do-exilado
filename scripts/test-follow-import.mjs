@@ -63,6 +63,12 @@ ok(kind('https://poe.ninja/poe2/profile/%2E%2E/x/character/y').startsWith('erro:
   const c = input.classifyInput('https://poe.ninja/poe2/builds/runesofaldur/character/Conta-0416/Persona#i=0');
   same([c.kind, c.account, c.league, c.character, c.url], ['ninja', 'Conta-0416', 'runesofaldur', 'Persona', 'https://poe.ninja/poe2/profile/Conta-0416/runesofaldur/character/Persona'], 'poe.ninja: link de personagem da lista de builds');
 }
+{
+  const c = input.classifyInput('https://poe.ninja/ko/poe2/profile/Conta-0416/runesofaldur/character/Persona');
+  same([c.kind, c.url], ['ninja', 'https://poe.ninja/poe2/profile/Conta-0416/runesofaldur/character/Persona'], 'poe.ninja: personagem com idioma no link');
+  ok(input.classifyInput('https://poe.ninja/ko/pob/2efa4').error, 'poe.ninja: idioma sem poe2 é recusado');
+  ok(input.classifyInput('https://poe.ninja/ko/ko/poe2/pob/2efa4').error, 'poe.ninja: só um idioma na frente');
+}
 const links = {
   'https://pobb.in/DttTF88yOjkA': ['paste', 'pobbin', 'https://pobb.in/DttTF88yOjkA/raw'],
   'pobb.in/pob/DttTF88yOjkA': ['paste', 'pobbin', 'https://pobb.in/DttTF88yOjkA/raw'],
@@ -70,6 +76,9 @@ const links = {
   'http://pobb.in/abc': ['paste', 'pobbin', 'https://pobb.in/abc/raw'],
   'https://poe.ninja/poe2/pob/1a2b': ['paste', 'ninja', 'https://poe.ninja/poe2/pob/raw/1a2b'],
   'https://poe.ninja/poe2/pob/raw/1a2b': ['paste', 'ninja', 'https://poe.ninja/poe2/pob/raw/1a2b'],
+  // Translated pages put the language first; the raw page has no language.
+  'https://poe.ninja/ko/poe2/pob/2efa4': ['paste', 'ninja', 'https://poe.ninja/poe2/pob/raw/2efa4'],
+  'https://poe.ninja/pt-br/poe2/pob/raw/2efa4': ['paste', 'ninja', 'https://poe.ninja/poe2/pob/raw/2efa4'],
   'https://maxroll.gg/poe2/api/pob/xyz9': [
     'paste',
     'maxroll',

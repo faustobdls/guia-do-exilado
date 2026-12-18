@@ -81,7 +81,9 @@ function pobbin(seg) {
   return paste('pobbin', HOSTS.pobbin, `https://pobb.in/${id}/raw`, `https://pobb.in/${id}`);
 }
 
-function ninja(seg) {
+function ninja(all) {
+  // Links copied from a translated page carry the language first (/ko/poe2/..., /pt/poe2/...).
+  const seg = all[0] !== 'poe2' && RE_LOCALE.test(all[0] || '') ? all.slice(1) : all;
   if (seg[0] !== 'poe2') return null;
   if (seg[1] === 'pob') {
     const id = seg[2] === 'raw' ? seg[3] : seg[2];
