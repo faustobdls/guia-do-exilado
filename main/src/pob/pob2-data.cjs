@@ -123,6 +123,9 @@ function trimTree(tree, version) {
     if (n.ascendancyName) out.ascendancy = n.ascendancyName;
     if (n.isAscendancyStart) out.ascendancyStart = true;
     if (Array.isArray(n.classesStart)) out.classesStart = n.classesStart;
+    // What the point gives, for the tooltip; a keystone line may hold several lines.
+    const stats = (Array.isArray(n.stats) ? n.stats : []).flatMap((s) => String(s).split('\n')).filter(Boolean);
+    if (stats.length) out.stats = stats;
     nodes[id] = out;
   }
   const groups = {};

@@ -1,18 +1,34 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import type { FollowTree } from '../../../../../ipc/models';
-import { bridge, type Pob2Tree } from '../../background/bridge';
+import { bridge, type Pob2Tree, type Pob2TreeNode } from '../../background/bridge';
 import { PobService } from '../../background/pob.service';
 import { I18n, TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
 import { demoTree } from '../../passive-tree/tree-demo';
 import { ascendancyOf } from '../../passive-tree/tree-diff';
 import { ascendancyInNodes, ascendancyStartOf } from '../../passive-tree/tree-scene';
-import { paintStageTree, stagePoints, type TreeFrame, type TreeView } from './follow-tree-paint';
+import { nodeAt, paintStageTree, stagePoints, type TreeFrame, type TreeView } from './follow-tree-paint';
 
 type TreeState = { kind: 'loading' } | { kind: 'ready'; tree: Pob2Tree } | { kind: 'none' };
 
 const DEMO_VERSION = 'demo';
 const ATTRS = ['str', 'dex', 'int'] as const;
+
+interface NodeTip {
+  id: number;
+  box: 'main' | 'asc';
+  // Mouse position in the box; flip = show the tip to the left of it.
+  x: number;
+  y: number;
+  flip: boolean;
+  v: 'up' | 'mid' | 'down';
+  name: string;
+  kind: string;
+  stats: string[];
+  pick: string;
+  state: string;
+  stateText: string;
+}
 
 @Component({
   selector: 'app-follow-tree',
@@ -34,9 +50,25 @@ const ATTRS = ['str', 'dex', 'int'] as const;
         (pointermove)="onMove($event)"
         (pointerup)="onUp($event)"
         (pointercancel)="onUp($event)"
+        (pointerleave)="tip.set(null)"
         (dblclick)="onDouble($event)"
       >
         <canvas #cv [attr.aria-label]="'follow.tree.title' | t: { stage: title() }" role="img"></canvas>
+        @if (tip(); as tp) {
+          @if (tp.box === 'main') {
+            <div class="tip" role="tooltip" [style.left.px]="tp.x" [style.top.px]="tp.y" [class.left]="tp.flip" [class.down]="tp.v === 'down'" [class.up]="tp.v === 'up'">
+              <b class="tn">{{ tp.name }}</b>
+              <span class="tk">{{ tp.kind }}</span>
+              @for (l of tp.stats; track $index) {
+                <span class="ts">{{ l }}</span>
+              }
+              @if (tp.pick) {
+                <span class="tp">{{ tp.pick }}</span>
+              }
+              <span class="tst" [class]="'tst ' + tp.state">{{ tp.stateText }}</span>
+            </div>
+          }
+        }
         <div class="zoom">
           <button type="button" (click)="zoomBy(ZOOM_STEP)" [title]="'follow.tree.zoomIn' | t" [attr.aria-label]="'follow.tree.zoomIn' | t">
             <app-icon name="plus" [size]="14" />
@@ -53,8 +85,23 @@ const ATTRS = ['str', 'dex', 'int'] as const;
             <span>{{ 'follow.tree.ascTitle' | t: { name: ascName() } }}</span>
             <span class="muted">{{ (asc() === 1 ? 'follow.tree.ascPts.one' : 'follow.tree.ascPts') | t: { n: asc() } }}@if (prevTree() && ascAdded()) { · <b class="fresh">+{{ ascAdded() }}</b>}</span>
           </div>
-          <div class="asc-canvas" #abox>
+          <div class="asc-canvas" #abox (pointermove)="onAscMove($event)" (pointerleave)="tip.set(null)">
             <canvas #acv [attr.aria-label]="'follow.tree.ascTitle' | t: { name: ascName() }" role="img"></canvas>
+            @if (tip(); as tp) {
+          @if (tp.box === 'asc') {
+            <div class="tip" role="tooltip" [style.left.px]="tp.x" [style.top.px]="tp.y" [class.left]="tp.flip" [class.down]="tp.v === 'down'" [class.up]="tp.v === 'up'">
+              <b class="tn">{{ tp.name }}</b>
+              <span class="tk">{{ tp.kind }}</span>
+              @for (l of tp.stats; track $index) {
+                <span class="ts">{{ l }}</span>
+              }
+              @if (tp.pick) {
+                <span class="tp">{{ tp.pick }}</span>
+              }
+              <span class="tst" [class]="'tst ' + tp.state">{{ tp.stateText }}</span>
+            </div>
+          }
+        }
           </div>
         </div>
       }
@@ -111,6 +158,8 @@ export class FollowTreeComponent {
   protected readonly view = signal<TreeView | null>(null);
   protected readonly dragging = signal(false);
   private frame: TreeFrame | null = null;
+  private aframe: TreeFrame | null = null;
+  protected readonly tip = signal<NodeTip | null>(null);
   private drag: { id: number; x: number; y: number } | null = null;
   protected readonly state = signal<TreeState>({ kind: 'loading' });
   private static readonly cache = new Map<string, Promise<Pob2Tree | null>>();
@@ -195,7 +244,7 @@ export class FollowTreeComponent {
       const asc = this.ascId();
       if (abox && acv && asc) {
         ro.observe(abox);
-        paintStageTree(acv, abox.clientWidth, abox.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: ascendancyStartOf(tree, asc), ascendancy: asc });
+        this.aframe = paintStageTree(acv, abox.clientWidth, abox.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: ascendancyStartOf(tree, asc), ascendancy: asc });
       }
     });
   }
@@ -247,7 +296,12 @@ export class FollowTreeComponent {
   protected onMove(e: PointerEvent): void {
     const d = this.drag;
     const f = this.frame;
-    if (!d || d.id !== e.pointerId || !f) return;
+    if (!d || d.id !== e.pointerId) {
+      this.hover(e, 'main');
+      return;
+    }
+    if (!f) return;
+    this.tip.set(null);
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!this.dragging() && Math.hypot(dx, dy) < 3) return;
@@ -256,6 +310,49 @@ export class FollowTreeComponent {
     const cur = this.current(f);
     const unit = f.base * cur.scale;
     this.view.set({ scale: cur.scale, cx: cur.cx - dx / unit, cy: cur.cy - dy / unit });
+  }
+
+  protected onAscMove(e: PointerEvent): void {
+    this.hover(e, 'asc');
+  }
+
+  // The tooltip of the point under the mouse, or none.
+  private hover(e: PointerEvent, box: 'main' | 'asc'): void {
+    const tree = this.loaded();
+    const f = box === 'main' ? this.frame : this.aframe;
+    const el = e.currentTarget as HTMLElement;
+    if (!tree || !f || (e.target as HTMLElement).closest('.zoom, .tip')) return this.tip.set(null);
+    const r = el.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const n = nodeAt(tree, f, el.clientWidth, el.clientHeight, x, y, box === 'asc' ? this.ascId() : null) as Pob2TreeNode | null;
+    if (!n || n.classesStart?.length || n.ascendancyStart) return this.tip.set(null);
+    if (this.tip()?.id === n.id && this.tip()?.box === box) return;
+    // Near the top it opens downwards, near the bottom upwards: the box cuts what goes past it.
+    const h = el.clientHeight;
+    const v = y < h / 3 ? 'down' : y > (h * 2) / 3 ? 'up' : 'mid';
+    this.tip.set({ box, x, y, flip: x > el.clientWidth / 2, v, ...this.describe(n) });
+  }
+
+  private describe(n: Pob2TreeNode): Omit<NodeTip, 'box' | 'x' | 'y' | 'flip' | 'v'> {
+    const t = (k: string) => this.i18n.t(k);
+    const kind = n.keystone ? 'keystone' : n.notable ? 'notable' : n.jewel ? 'jewel' : n.attribute ? 'attribute' : 'normal';
+    const tr = this.tree();
+    const pick = ATTRS.find((k) => tr[k]?.includes(n.id));
+    const taken = this.nodes().has(n.id);
+    const set = taken ? ([1, 2, 3] as const).find((k) => tr[`set${k}`]?.includes(n.id)) : undefined;
+    // Without a stage before, every point taken is just taken.
+    const state = !taken ? 'off' : set ? `set${set}` : !this.prevTree() ? 'taken' : this.before().has(n.id) ? 'kept' : 'new';
+    const stateText = set ? t(`follow.tree.set${set}`) : t(`follow.tree.tip.${state}`);
+    return {
+      id: n.id,
+      name: n.name || t('follow.tree.tip.' + kind),
+      kind: t(`follow.tree.tip.${n.ascendancy ? 'asc' : kind}`),
+      stats: n.stats ?? [],
+      pick: pick ? this.i18n.t('follow.tree.tip.pick', { attr: t(`follow.tree.attr.${pick}`) }) : '',
+      state,
+      stateText,
+    };
   }
 
   protected onUp(e: PointerEvent): void {

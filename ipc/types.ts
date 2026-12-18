@@ -295,6 +295,8 @@ export interface Pob2TreeNode {
   ascendancy?: string;
   ascendancyStart?: boolean;
   classesStart?: string[];
+  // What the point gives (game text, English).
+  stats?: string[];
 }
 
 export interface Pob2Tree {

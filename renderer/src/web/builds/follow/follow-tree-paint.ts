@@ -231,6 +231,27 @@ export function paintStageTree(canvas: HTMLCanvasElement, width: number, height:
   return f;
 }
 
+// Screen pixels around a point that still count as over it.
+const HOVER_PX = 9;
+
+// The point under (x, y) of a box painted with frame f, or null. ascendancy: the box shows that ascendancy only.
+export function nodeAt(tree: GeoTree, f: TreeFrame, width: number, height: number, x: number, y: number, ascendancy: string | null = null): GeoNode | null {
+  const tx = f.cx + (x - width / 2) / f.unit;
+  const ty = f.cy + (y - height / 2) / f.unit;
+  const shown = ascendancy ? shownIn(ascendancy) : mainTree;
+  let best: GeoNode | null = null;
+  let bestD = Infinity;
+  for (const n of Object.values(tree.nodes)) {
+    if (!shown(n)) continue;
+    const at = nodePosition(tree, n);
+    if (!at) continue;
+    const d = Math.hypot(at.x - tx, at.y - ty);
+    const reach = Math.max(HOVER_PX / f.unit, NODE_RADIUS[nodeKind(n)]);
+    if (d <= reach && d < bestD) [best, bestD] = [n, d];
+  }
+  return best;
+}
+
 // The whole ascendancy, taken or not, fills the box: it is small and has no zoom.
 function ascendancyFrame(tree: GeoTree, ascendancy: string, width: number, height: number): TreeFrame | null {
   const shown = shownIn(ascendancy);
