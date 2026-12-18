@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const edge = require('../app/edge-fetch.cjs'); // read per call, so tests can swap it
 
 const MAX_POBBIN_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_XML_BYTES = 20 * 1024 * 1024;
@@ -27,7 +28,7 @@ async function fetchPobbinXml(rawUrl) {
 
   let targetUrl = `https://pobb.in/${cleanPath}`;
   for (let hops = 0; hops < 4; hops++) {
-    const resp = await fetch(targetUrl, {
+    const resp = await edge.edgeFetch(targetUrl, {
       method: 'GET',
       redirect: 'manual',
       headers: { 'User-Agent': 'GuiaDoExilado-PoB/1.0' },

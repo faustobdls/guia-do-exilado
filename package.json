@@ -46,6 +46,7 @@
     "test:pob-data": "node --no-warnings scripts/test-pob-build-data.mjs",
     "test:gems": "node --no-warnings scripts/test-gems.mjs",
     "test:follow": "node --no-warnings scripts/test-follow.mjs",
+    "test:edge-fetch": "node --no-warnings scripts/test-edge-fetch.mjs",
     "test:follow-import": "node --no-warnings scripts/test-follow-import.mjs",
     "test:worker": "node --no-warnings scripts/test-pob-worker.mjs",
     "test:obs": "node --no-warnings scripts/test-obs-server.mjs",

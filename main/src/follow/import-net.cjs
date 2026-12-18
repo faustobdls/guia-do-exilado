@@ -2,6 +2,7 @@
 // Plain HTTPS GET for the build sites that answer without a browser (paste hosts, Maxroll). Closed host list, size and time limits.
 const { hostAllowed } = require('./import-input.cjs');
 const { fail, FollowError } = require('./follow-errors.cjs');
+const { edgeFetch } = require('../app/edge-fetch.cjs');
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 15000;
@@ -44,7 +45,7 @@ async function fetchText(
   {
     hosts,
     accept = '*/*',
-    fetchImpl = globalThis.fetch,
+    fetchImpl = edgeFetch, // pobb.in goes around blocked IPs; other hosts use plain fetch
     timeoutMs = TIMEOUT_MS,
     maxBytes = MAX_BYTES,
   } = {},

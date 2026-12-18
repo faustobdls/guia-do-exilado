@@ -9,6 +9,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { normalizeMetrics, evaluateItem, ItemEvaluationCache } = require('../main/src/pob/pob-evaluator.cjs');
 const { importPobCode } = require('../main/src/pob/pob-import.cjs');
+// The pobb.in tests below swap globalThis.fetch: send the import through it instead of the edge route.
+require('../main/src/app/edge-fetch.cjs').edgeFetch = (...args) => globalThis.fetch(...args);
 const { PobError } = require('../main/src/pob/lua-host.cjs');
 
 let errors = 0;
