@@ -101,6 +101,8 @@ export interface FollowItem {
   // The first implicitCount lines are implicits.
   mods: string[];
   implicitCount: number;
+  // Per mod, where it comes from ('' = plain); only Path of Building says it.
+  kinds?: ('' | 'rune' | 'enchant' | 'fractured' | 'crafted' | 'desecrated')[];
 }
 
 export interface FollowTree {

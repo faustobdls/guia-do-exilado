@@ -78,7 +78,16 @@ function cleanItem(i) {
     rarity: str(i.rarity),
     mods,
     implicitCount: Math.max(0, int(i.implicitCount) ?? 0),
+    ...kindsOf(i.kinds, mods.length),
   };
+}
+
+const MOD_KINDS = new Set(['', 'rune', 'enchant', 'fractured', 'crafted', 'desecrated']);
+// One per mod, or nothing.
+function kindsOf(v, count) {
+  if (!Array.isArray(v) || v.length !== count) return {};
+  const kinds = v.map((k) => (MOD_KINDS.has(k) ? k : ''));
+  return kinds.some(Boolean) ? { kinds } : {};
 }
 
 function cleanStage(s) {

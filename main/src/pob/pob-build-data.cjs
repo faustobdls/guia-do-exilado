@@ -149,6 +149,13 @@ function stripModTags(line) {
   return line.replace(/^(?:\{[^}]*\}\s*)+/, '').trim();
 }
 
+// Where the line comes from, for the trade search: a rune or a fractured mod is another stat there.
+const MOD_KINDS = ['rune', 'enchant', 'fractured', 'crafted', 'desecrated'];
+function modKind(line) {
+  const tags = (/^(?:\{[^}]*\}\s*)+/.exec(line)?.[0] || '').toLowerCase();
+  return MOD_KINDS.find((k) => tags.includes('{' + k)) || '';
+}
+
 function parseItem(body) {
   const lines = itemLines(body);
   const rarityLine = /^Rarity:\s*(\w+)/i.exec(lines[0] || '');
@@ -160,13 +167,17 @@ function parseItem(body) {
   const base = twoLines ? lines[i++] : name;
   let implicitCount = 0;
   const mods = [];
+  const kinds = [];
   for (; i < lines.length; i++) {
     const l = lines[i];
     const imp = /^Implicits:\s*(\d+)/i.exec(l);
     if (imp) implicitCount = Number(imp[1]);
-    else if (!ITEM_META.test(l) && !ITEM_FLAGS.test(l)) mods.push(stripModTags(l));
+    else if (!ITEM_META.test(l) && !ITEM_FLAGS.test(l) && stripModTags(l)) {
+      mods.push(stripModTags(l));
+      kinds.push(modKind(l));
+    }
   }
-  return { name, base, rarity, mods: mods.filter(Boolean), implicitCount: Math.min(implicitCount, mods.length) };
+  return { name, base, rarity, mods, implicitCount: Math.min(implicitCount, mods.length), ...(kinds.some(Boolean) ? { kinds } : {}) };
 }
 
 function parseItems(xml) {

@@ -98,7 +98,9 @@ Implicits: 1
 24% increased Cast Speed
 Corrupted
 <ModRange id="1" range="0.5"/>`);
-same(item, { name: 'Rapture Spiral', base: 'Mnemonic Ring', rarity: 'rare', mods: ['8% increased maximum Mana', '24% increased Cast Speed'], implicitCount: 1 }, 'item raro do PoB');
+same(item, { name: 'Rapture Spiral', base: 'Mnemonic Ring', rarity: 'rare', mods: ['8% increased maximum Mana', '24% increased Cast Speed'], implicitCount: 1, kinds: ['crafted', ''] }, 'item raro do PoB');
+const runed = pobData.parseItem('Rarity: RARE\nWrath Gutter\nGreatsword\nImplicits: 2\n{enchant}{rune}40% increased Physical Damage\nGrants Skill: Level 18 Impaling Blade\n{fractured}Trigger Impaling Blade when you Heavy Stun an enemy\n{desecrated}+103 to Accuracy Rating\n151% increased Physical Damage');
+same(runed.kinds, ['rune', '', 'fractured', 'desecrated', ''], 'item do PoB: runa, fraturado e profanado marcados');
 const magic = pobData.parseItem('Rarity: MAGIC\nClinician&apos;s Silver Charm\nImplicits: 0\n35% increased Duration');
 same([magic.name, magic.base, magic.mods], ["Clinician's Silver Charm", "Clinician's Silver Charm", ['35% increased Duration']], 'item mágico: base = nome');
 same(pobData.parseNotes('<PathOfBuilding2><Notes>^xFF0000Fogo^7 acima de 30%\n\n\n\nfim</Notes></PathOfBuilding2>'), 'Fogo acima de 30%\n\nfim', 'notas sem cores do PoB');
@@ -246,6 +248,8 @@ same(store.withStageSkip(skBuild, 's1', true)?.stages.map((x) => x.skipped), mob
 same(store.withStageSkip(skBuild, 'nada', true), null, 'pular etapa que não existe');
 const oneLeft = { id: 'o', stages: [{ id: 'a', skipped: true }, { id: 'b', skipped: false }] };
 same([store.withStageSkip(oneLeft, 'b', true), store.withStageSkip(oneLeft, 'a', false)?.stages[0].skipped], [null, false], 'a última etapa não pode ser pulada');
+const kept = (kinds) => store.cleanBuild({ format: model.FOLLOW_FORMAT, id: 'k1', stages: [{ id: 's', title: 'x', items: [{ slot: 'weapon', name: 'W', base: 'Greatsword', rarity: 'rare', mods: ['a', 'b'], implicitCount: 1, kinds }] }] })?.stages[0].items[0].kinds;
+same([kept(['rune', '']), kept(['xyz', 'crafted']), kept(['rune']), kept(['', '']), kept(undefined)], [['rune', ''], ['', 'crafted'], undefined, undefined, undefined], 'origem dos mods: guardada só quando faz sentido');
 
 // --- notice: new supports grouped by skill ---
 const ng = (name, support = false) => ({ name, support, level: null, gameId: '' });
