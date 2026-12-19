@@ -302,10 +302,10 @@ local function encode_trade_url(league, query_table)
 	if tradeHelpers and type(tradeHelpers.B64GzipEncode) == "function" then
 		local encoded_q = tradeHelpers.B64GzipEncode(json_str)
 		if encoded_q then
-			return "https://www.pathofexile.com/trade2/search/poe2/" .. encoded_league .. "/" .. encoded_q
+			return "https://pathofexile2.com/trade/search/poe2/" .. encoded_league .. "/" .. encoded_q
 		end
 	end
-	return "https://www.pathofexile.com/trade2/search/poe2/" .. encoded_league .. "?q=" .. url_encode_str(json_str)
+	return "https://pathofexile2.com/trade/search/poe2/" .. encoded_league .. "?q=" .. url_encode_str(json_str)
 end
 
 local function parse_trade_color_tone(line)
@@ -1636,7 +1636,7 @@ end
 
 function M.parse_url(params)
 	local url = tostring(params.url or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local subpath = url:match("https?://[^/]+/trade2/search/(.+)$")
+	local subpath = url:match("https?://[^/]+/trade2?/search/(.+)$") or url:match("https?://[^/]+/%a%a/trade/search/(.+)$")
 	if not subpath then
 		error({ code = "INVALID_URL", message = "Invalid PoE2 trade search URL." })
 	end

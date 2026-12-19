@@ -1,10 +1,18 @@
+@use 'rx-scroll' as rx;
+
 :host {
   display: block;
   height: 100%;
+  min-height: 0;
 }
 
 .lib {
   gap: var(--space-md);
+  @include rx.column;
+  &:hover,
+  &:focus-within {
+    @include rx.thumb-visible;
+  }
 }
 
 .lib-h {

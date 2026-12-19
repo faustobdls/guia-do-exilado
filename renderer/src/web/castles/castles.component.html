@@ -1,5 +1,5 @@
 <div class="cw">
-  <app-castles-hero (guide)="guide()?.open()" />
+  <app-castles-hero (guide)="openGuide()" />
 
   @switch (view()) {
     @case ('loading') {
@@ -25,16 +25,36 @@
     }
     @default {
       <app-castles-factions />
-      <app-castles-mine (show)="show($event)" />
-      <div class="two">
-        <app-castles-ranking />
-        <app-castles-conquests />
+      <div class="main">
+        <app-castles-map class="map" />
+        <aside class="side">
+          <app-castles-target />
+          <app-castles-mine />
+          <app-castles-detail />
+          <app-castles-side-faction />
+        </aside>
       </div>
-      <app-castles-map [castles]="svc.castles()" [account]="svc.account()" [now]="svc.now()" [picked]="svc.picked()" (clearPick)="svc.picked.set(null)" />
-
+      <div class="bottom">
+        <app-castles-conquests />
+        <app-castles-ranking />
+        <app-castles-friends />
+      </div>
       <p class="note">{{ 'castles.note' | t }}</p>
     }
   }
 
-  <app-castles-guide />
+  <section class="guide-strip">
+    <app-icon name="help" [size]="22" />
+    <div>
+      <b>{{ 'castles.strip.t' | t }}</b>
+      <span>{{ 'castles.strip.d' | t }}</span>
+    </div>
+    <button type="button" class="btn small" [attr.aria-expanded]="guideOpen()" (click)="toggleGuide()">
+      {{ (guideOpen() ? 'castles.strip.close' : 'castles.strip.open') | t }}
+    </button>
+  </section>
+
+  @if (guideOpen()) {
+    <app-castles-guide />
+  }
 </div>

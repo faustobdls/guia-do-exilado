@@ -44,12 +44,13 @@ function hudSize() {
 
 const ITEM_SCALE = 0.7;
 
+// A Waystone card uses the price check's scale and width, so both overlays read the same.
 function itemZoom() {
-  return overlayZoom() * ITEM_SCALE;
+  return shared.itemMap ? priceZoom() : overlayZoom() * ITEM_SCALE;
 }
 
 function itemWidth() {
-  return Math.round(600 * itemZoom());
+  return shared.itemMap ? priceWidth() : Math.round(600 * itemZoom());
 }
 
 function regexZoom() {

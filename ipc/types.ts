@@ -815,7 +815,7 @@ export interface ExiladoBridge {
     // The main window records its own DOM only while this holds.
     onAppView(cb: (on: boolean) => void): Unsub;
     onAppSnapshot(cb: () => void): Unsub;
-    appEvent(payload: { base: string; event: unknown }): void;
+    appEvent(payload: { base: string; event: unknown; error?: string }): void;
   };
   update: {
     get(): Promise<UpdateStatus | null>;
@@ -848,7 +848,7 @@ export interface ExiladoBridge {
   };
   item: {
     onShow(cb: (text: string) => void): Unsub;
-    size(height: number): void;
+    size(height: number, map?: boolean): void;
     hide(): void;
     interactive(on: boolean): void;
     craftOfExile(text: string): void;
@@ -882,6 +882,9 @@ export interface ExiladoBridge {
 
   // --- slot: castles ---
   castles: ExiladoCastlesApi;
+
+  // --- slot: services ---
+  services: ExiladoServicesApi;
 
   lootfilter: ExiladoLootfilterApi;
   pobTrader: ExiladoPobTraderApi;
@@ -1298,4 +1301,160 @@ export interface ExiladoCastlesApi {
   dragEnd(): void;
   pin(pinned: boolean): void;
   openTab(): void;
+}
+
+// --- slot: services --- (tab /servicos: community services and bulk market; data from the Services Worker, sign-in with Discord)
+// service = a carry/help offer; sell = items in bulk, priced per unit.
+export type ServiceKind = 'service' | 'sell';
+export type ServiceCategory = 'ascendancy' | 'boss' | 'atlas' | 'maps' | 'campaign' | 'craft' | 'other';
+export type BulkCategory = 'abyss' | 'gold' | 'bases' | 'expedition' | 'relic' | 'fragment' | 'gem' | 'tablet' | 'trial' | 'waystone' | 'other';
+export type ServiceType = ServiceCategory | BulkCategory;
+export type ServiceCurrency = 'exalted' | 'chaos' | 'divine' | 'mirror';
+export type ServiceEta = '15m' | '30m' | '1h' | 'deal';
+export type ServiceRepTier = 'none' | 'bronze' | 'silver' | 'gold' | 'platinum';
+export type ServicesErrorCode =
+  | 'bad_input'
+  | 'login'
+  | 'banned'
+  | 'not_found'
+  | 'taken'
+  | 'limit'
+  | 'full_service'
+  | 'full_sell'
+  | 'too_soon'
+  | 'not_verified'
+  | 'self'
+  | 'already'
+  | 'server'
+  | 'offline'
+  | 'focus'
+  | 'busy'
+  | 'failed'
+  | 'cancelled';
+// error: friendly text, already in the interface language.
+export type ServicesReply<T> = { ok: true; data: T } | { ok: false; code: ServicesErrorCode; error: string };
+
+export interface ServiceRep {
+  // Vouches with 4 or 5 stars.
+  count: number;
+  // Only with 3 vouches or more.
+  average: number | null;
+  tier: ServiceRepTier;
+}
+
+export interface ServiceUser {
+  id: string;
+  // Discord name.
+  name: string;
+}
+
+export interface ServiceLink {
+  id: number;
+  character: string;
+  account: string;
+  league: string;
+  verified: boolean;
+  verifiedAt: number | null;
+}
+
+// Declared hours, in the poster's time: days = 7-bit mask (bit 0 = Sunday); toMin < fromMin goes past midnight; tz = minutes east of UTC.
+export interface ServiceSchedule {
+  days: number;
+  fromMin: number;
+  toMin: number;
+  tz: number;
+}
+
+export interface ServiceItem {
+  id: number;
+  kind: ServiceKind;
+  type: ServiceType;
+  title: string;
+  // Service price, or price per unit in bulk.
+  amount: number;
+  currency: ServiceCurrency;
+  // Bulk only (null on services).
+  qty: number | null;
+  minQty: number | null;
+  // Services only.
+  eta: ServiceEta | null;
+  needs: string;
+  // null = hours not given (posted from Discord).
+  schedule: ServiceSchedule | null;
+  details: string;
+  league: string;
+  character: string;
+  verified: boolean;
+  owner: ServiceUser;
+  rep: ServiceRep;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface ServiceRequest {
+  id: number;
+  serviceId: number | null;
+  character: string;
+  title: string;
+  qty: number | null;
+  createdAt: number;
+  canVouch: boolean;
+  vouched: boolean;
+}
+
+export interface ServicesList {
+  services: ServiceItem[];
+  at: number;
+}
+
+export interface ServicesMe {
+  loggedIn: boolean;
+  user: ServiceUser | null;
+  links: ServiceLink[];
+  services: ServiceItem[];
+  rep: ServiceRep | null;
+  verifyUrl: string | null;
+}
+
+export interface ServiceDraft {
+  linkId: number;
+  kind: ServiceKind;
+  type: ServiceType;
+  title: string;
+  amount: number;
+  currency: ServiceCurrency;
+  qty?: number;
+  minQty?: number;
+  eta?: ServiceEta;
+  needs?: string;
+  days: number;
+  fromMin: number;
+  toMin: number;
+  tz: number;
+  details: string;
+}
+
+export interface ServiceRequestResult {
+  sent: boolean;
+  copied: boolean;
+  // Saved on the server (only when signed in).
+  recorded: boolean;
+}
+
+export interface ExiladoServicesApi {
+  // Kept for 60 s unless force.
+  list(league: string, kind: ServiceKind, force?: boolean): Promise<ServicesReply<ServicesList>>;
+  me(): Promise<ServicesReply<ServicesMe>>;
+  login(): Promise<ServicesReply<ServicesMe>>;
+  logout(): Promise<ServicesReply<ServicesMe>>;
+  addLink(character: string, account: string, league: string): Promise<ServicesReply<ServicesMe>>;
+  removeLink(id: number): Promise<ServicesReply<ServicesMe>>;
+  create(draft: ServiceDraft): Promise<ServicesReply<ServicesMe>>;
+  remove(id: number): Promise<ServicesReply<ServicesMe>>;
+  // Seven more days from now.
+  renew(id: number): Promise<ServicesReply<ServicesMe>>;
+  // whisper: typed in the game chat (PoE2 must be in front); copy: whisper text to the clipboard. qty: bulk only.
+  request(serviceId: number, mode: 'whisper' | 'copy', qty?: number): Promise<ServicesReply<ServiceRequestResult>>;
+  requests(): Promise<ServicesReply<ServiceRequest[]>>;
+  vouch(requestId: number, stars: number, text: string): Promise<ServicesReply<ServiceRequest[]>>;
 }

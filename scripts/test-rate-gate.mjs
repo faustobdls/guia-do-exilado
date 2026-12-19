@@ -172,8 +172,8 @@ await test('troca: só olha o limite da troca', async () => {
 
 await test('janela de verificação: só a página da checagem e as do Cloudflare', async () => {
   const { isSiteUrl } = require('../main/src/trade/trade-check-window.cjs');
-  const ok = ['https://www.pathofexile.com/api/trade2/data/leagues', 'https://br.pathofexile.com/api/trade2/data/leagues?x=1', 'https://www.pathofexile.com/cdn-cgi/challenge-platform/h/b', 'https://challenges.cloudflare.com/turnstile/v0/x'];
-  const no = ['http://www.pathofexile.com/api/trade2/data/leagues', 'https://www.pathofexile.com/login', 'https://www.pathofexile.com/trade2/search/poe2/Standard', 'https://pathofexile.com.attacker.io/api/trade2/data/leagues', 'https://evilpathofexile.com/api/trade2/data/leagues', 'not a url'];
+  const ok = ['https://pathofexile2.com/api/trade/data/static', 'https://pathofexile2.com/api/trade/data/static?x=1', 'https://pathofexile2.com/cdn-cgi/challenge-platform/h/b', 'https://challenges.cloudflare.com/turnstile/v0/x'];
+  const no = ['http://pathofexile2.com/api/trade/data/static', 'https://pathofexile2.com/login', 'https://pathofexile2.com/trade/search/poe2/Standard', 'https://pathofexile2.com.attacker.io/api/trade/data/static', 'https://evilpathofexile2.com/api/trade/data/static', 'https://www.pathofexile.com/api/trade/data/static', 'not a url'];
   for (const u of ok) assert.equal(isSiteUrl(u), true, u);
   for (const u of no) assert.equal(isSiteUrl(u), false, u);
 });

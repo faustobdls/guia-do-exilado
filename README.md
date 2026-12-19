@@ -28,7 +28,9 @@
 - **Craft:** simulador para testar currencies, essences e omens sem gastar nada (BETA).
 - **Guias e Builds:** guias curtos e builds de criadores.
 - **Economia:** preços do poe.ninja.
-- **Ferramentas:** macros de chat (F3), esconderijo (F5), alarmes, notas e trocas.
+- **Castelos:** mapa da guerra das facções, melhor alvo para atacar e aviso quando um castelo seu é atacado.
+- **Serviços:** anuncie e contrate serviços e vendas dentro do jogo, com login do Discord.
+- **Ferramentas:** macros de chat (F3), esconderijo (F5), alarmes e notas.
 
 ## Telas
 

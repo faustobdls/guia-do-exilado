@@ -1,10 +1,14 @@
+@use 'rx-scroll' as rx;
+
 .mid-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 12px 0 4px;
-  scrollbar-width: thin;
+  padding: 12px 0 18px;
+  @include rx.column;
+}
+.mid:hover .mid-scroll,
+.mid:focus-within .mid-scroll {
+  @include rx.thumb-visible;
 }
 
 // The vendor lists keep their own look; inside the card they lose the column divider.

@@ -21,7 +21,7 @@ const DEMO_ITEM = {
 // Sample data for the browser preview (#/ferramentas?tab=live&demo=1 and #/live-card?demo=1); nothing here reaches the site.
 export function demoLiveState(): LiveState {
   const now = Date.now();
-  const url = 'https://www.pathofexile.com/trade2/search/poe2/Standard/demo';
+  const url = 'https://pathofexile2.com/trade/search/poe2/Standard/demo';
   return {
     max: 10,
     runMs: 60 * 60 * 1000,

@@ -140,7 +140,8 @@ function dropReminders(lines: string[]): string[] {
   });
 }
 
-const LEGACY_RANGE = /\s*\((?:[^\d()\s]+)-(?:[^\d()\s]+)\)/;
+// Like EE2: textual ranges "(Amethyst-Topaz)", "(...)" and an empty "()" are not part of the mod text.
+const LEGACY_RANGE = /\s*\((?:\.\.\.|[^\d()\s]+-[^\d()\s]+)?\)/;
 
 function cleanSuffix(line: string): { text: string; kind?: ModKind } {
   const m = /\s\((implicit|rune|enchant|desecrated|crafted|fractured)\)$/i.exec(line);

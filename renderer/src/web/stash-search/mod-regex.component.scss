@@ -1,3 +1,5 @@
+@use 'rx-scroll' as rx;
+
 .types {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -68,13 +70,17 @@
   border-radius: 999px;
   font-size: var(--fs-sm);
 }
+// No scroll of its own: the left column already scrolls, and a second bar inside it was confusing.
 .base-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 18rem;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  .type {
+    flex: none;
+  }
+  .type span {
+    min-width: 0;
+  }
 }
 
 .step {
@@ -182,10 +188,12 @@
 .mods {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px 8px 12px;
-  scrollbar-width: thin;
+  padding: 4px 8px 18px;
+  @include rx.column;
+}
+.mid:hover .mods,
+.mid:focus-within .mods {
+  @include rx.thumb-visible;
 }
 
 .grp {

@@ -123,9 +123,11 @@ export class PriceService {
       this.league.set(wanted);
       this.autoLeague.set(false);
       this.values.clear();
+      this.rates = {};
     } else if (!wanted && this.leagueFromSetting) {
       this.league.set('');
       this.values.clear();
+      this.rates = {};
     }
     this.leagueFromSetting = !!wanted;
   }
@@ -466,6 +468,14 @@ export class PriceService {
   }
 
   private async loadNinja(plan: PricePlan, my: number): Promise<void> {
+    try {
+      await this.loadNinjaReference(plan, my);
+    } catch {
+      // Without poe.ninja the bulk listings still show, only without the reference card.
+    }
+  }
+
+  private async loadNinjaReference(plan: PricePlan, my: number): Promise<void> {
     const item = plan.bulk!;
     const groups = ninjaTypesOf(item.group);
     const pages = await Promise.all(groups.map((g) => bridge.price.ninja(this.league(), g)));

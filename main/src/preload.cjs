@@ -77,7 +77,7 @@ contextBridge.exposeInMainWorld('exilado', {
   },
   item: {
     onShow: on('item:show'),
-    size: (h) => ipcRenderer.send('item:size', h),
+    size: (h, map) => ipcRenderer.send('item:size', h, !!map),
     hide: () => ipcRenderer.send('item:hide'),
     interactive: (on) => ipcRenderer.send('item:interactive', !!on),
     craftOfExile: (text) => ipcRenderer.send('item:craft', String(text ?? '')),
@@ -236,6 +236,22 @@ contextBridge.exposeInMainWorld('exilado', {
     dragEnd: () => ipcRenderer.send('castles:card-drag-end'),
     pin: (pinned) => ipcRenderer.send('castles:card-pin', !!pinned),
     openTab: () => ipcRenderer.send('castles:open-tab'),
+  },
+
+  // --- slot: services ---
+  services: {
+    list: (league, kind, force) => ipcRenderer.invoke('services:list', String(league ?? ''), String(kind ?? ''), force === true),
+    me: () => ipcRenderer.invoke('services:me'),
+    login: () => ipcRenderer.invoke('services:login'),
+    logout: () => ipcRenderer.invoke('services:logout'),
+    addLink: (character, account, league) => ipcRenderer.invoke('services:add-link', String(character ?? ''), String(account ?? ''), String(league ?? '')),
+    removeLink: (id) => ipcRenderer.invoke('services:remove-link', Number(id)),
+    create: (draft) => ipcRenderer.invoke('services:create', draft),
+    remove: (id) => ipcRenderer.invoke('services:remove', Number(id)),
+    renew: (id) => ipcRenderer.invoke('services:renew', Number(id)),
+    request: (serviceId, mode, qty) => ipcRenderer.invoke('services:request', Number(serviceId), mode === 'copy' ? 'copy' : 'whisper', qty == null ? null : Number(qty)),
+    requests: () => ipcRenderer.invoke('services:requests'),
+    vouch: (requestId, stars, text) => ipcRenderer.invoke('services:vouch', Number(requestId), Number(stars), String(text ?? '')),
   },
 
   lootfilter: {

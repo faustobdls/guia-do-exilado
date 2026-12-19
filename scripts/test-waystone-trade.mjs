@@ -3,6 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// The app imports TypeScript files without extension.
+registerHooks({
+  resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
+});
 
 const { DELIRIOUS_STAT, TRADE_SEARCH_BASE, buildWaystoneTradeQuery, buildWaystoneTradeUrl, matchWaystoneStats, statKey, tradeIdsFor } =
   await import('../renderer/src/web/map-check/waystone-trade.ts');

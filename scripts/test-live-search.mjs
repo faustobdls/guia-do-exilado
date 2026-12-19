@@ -85,8 +85,30 @@ function setup({ signed = true, fetchNew, canSign } = {}) {
 
 const ID = 'a'.repeat(32);
 
+await test('main e tela aceitam os mesmos links de busca', async () => {
+  const { SEARCH_LINK_RE } = require('../main/src/trade/trade-site.cjs');
+  const { TRADE_SEARCH_LINK_RE } = await import('../renderer/src/web/background/trade-site.ts');
+  const links = [
+    ['https://pathofexile2.com/trade/search/poe2/Standard/Ab12', true],
+    ['https://pathofexile2.com/br/trade/search/poe2/Standard/Ab12', true],
+    ['https://www.pathofexile.com/trade2/search/poe2/Standard/Ab12', true],
+    ['https://br.pathofexile.com/trade2/search/poe2/Standard/Ab12', true],
+    ['https://pathofexile2.com.evil.io/trade/search/poe2/Standard/Ab12', false],
+    ['https://evilpathofexile2.com/trade/search/poe2/Standard/Ab12', false],
+    ['http://pathofexile2.com/trade/search/poe2/Standard/Ab12', false],
+    ['https://pathofexile2.com/trade2/search/poe2/Standard/Ab12', false],
+  ];
+  for (const [url, ok] of links) {
+    assert.equal(SEARCH_LINK_RE.test(url), ok, 'main: ' + url);
+    assert.equal(TRADE_SEARCH_LINK_RE.test(url), ok, 'tela: ' + url);
+  }
+});
+
 await test('link do site vira liga e busca', () => {
   assert.deepEqual(parseLink('https://www.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal/Ab12Cd34Ef'), { league: 'Fate of the Vaal', searchId: 'Ab12Cd34Ef' });
+  assert.deepEqual(parseLink('https://pathofexile2.com/trade/search/poe2/Fate%20of%20the%20Vaal/Ab12Cd34Ef'), { league: 'Fate of the Vaal', searchId: 'Ab12Cd34Ef' });
+  assert.deepEqual(parseLink('https://pathofexile2.com/br/trade/search/poe2/Standard/Ab12Cd34Ef/live'), { league: 'Standard', searchId: 'Ab12Cd34Ef' });
+  assert.equal(parseLink('https://pathofexile2.com.evil.io/trade/search/poe2/Standard/Ab12Cd34Ef'), null);
   assert.deepEqual(parseLink('https://www.pathofexile.com/trade2/search/poe2/Standard/Ab12Cd34Ef/live'), { league: 'Standard', searchId: 'Ab12Cd34Ef' });
   assert.equal(parseLink('https://example.com/trade2/search/poe2/Standard/Ab12Cd34Ef'), null);
   assert.equal(parseLink('https://www.pathofexile.com/trade/search/Standard/Ab12Cd34Ef'), null);
@@ -126,7 +148,7 @@ await test('sem login a busca fica pausada', async () => {
 await test('conecta, avisa aos 58 min e pausa aos 60', async () => {
   const { live, clock, sockets, warned } = setup();
   const id = await live.add({ league: 'Standard', searchId: 'Ab12Cd34Ef', name: 'Cajado' });
-  assert.match(sockets[0].url, /^wss:\/\/www\.pathofexile\.com\/api\/trade2\/live\/poe2\/Standard\/Ab12Cd34Ef$/);
+  assert.match(sockets[0].url, /^wss:\/\/pathofexile2\.com\/api\/trade\/live\/poe2\/Standard\/Ab12Cd34Ef$/);
   sockets[0].onopen();
   assert.equal(live.list()[0].status, 'live');
   assert.equal(live.list()[0].expiresAt, clock.now() + RUN_MS);

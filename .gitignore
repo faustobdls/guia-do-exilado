@@ -65,3 +65,5 @@ docs/*
 !docs/PRIVACIDADE.md
 claude.md
 cloudflare/twitch-status/README.md
+cloudflare/servicos/README.md
+cloudflare/servicos/API.md

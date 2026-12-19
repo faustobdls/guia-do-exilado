@@ -111,6 +111,8 @@ const PATHS: Record<string, string> = {
   bookmark: 'M6 3.5h12V21l-6-4.5L6 21z',
   sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   bag: 'M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8',
+  castle: 'M4 21V9l2 1V6h2.5v2.5H11V5h2v3.5h2.5V6H18v4l2-1v12zM10 21v-4a2 2 0 0 1 4 0v4',
+  scale: 'M12 4v16M8 20h8M5 7h14M12 4.5v2.5M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.600 9.700a2.500 2.500 0 1 1 3.700 2.200c-.800.500-1.300 1.100-1.300 2M12 17.200v.2',
 };
 

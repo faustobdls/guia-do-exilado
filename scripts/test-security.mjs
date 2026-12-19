@@ -80,6 +80,7 @@ test('signed tokens are removed', () => {
   const token = 'eyJhbGciOiJIUzI1NiJ9.' + 'x'.repeat(60);
   assert.ok(!redactSecrets(`{"hideout_token":"${token}"}`).includes(token));
   assert.ok(!redactSecrets(`GET /api/trade2/fetch/${token}?query=abc`).includes(token));
+  assert.ok(!redactSecrets(`GET /api/trade/fetch/${token}?query=abc`).includes(token));
 });
 test('ordinary log lines are untouched', () => {
   const line = '{"path":"/api/trade2/search/poe2","ms":120,"status":200,"signed":true}';
@@ -89,8 +90,8 @@ test('ordinary log lines are untouched', () => {
 
 // --- live search socket ---
 test('the socket only opens to the official live search', () => {
-  assert.equal(assertLiveSocketUrl('wss://www.pathofexile.com/api/trade2/live/poe2/Standard/abc'), 'wss://www.pathofexile.com/api/trade2/live/poe2/Standard/abc');
-  for (const url of ['wss://evil.example/api/trade2/live/', 'ws://www.pathofexile.com/api/trade2/live/x', 'wss://www.pathofexile.com.evil.io/api/trade2/live/x', 'wss://www.pathofexile.com/other']) {
+  assert.equal(assertLiveSocketUrl('wss://pathofexile2.com/api/trade/live/poe2/Standard/abc'), 'wss://pathofexile2.com/api/trade/live/poe2/Standard/abc');
+  for (const url of ['wss://evil.example/api/trade/live/', 'ws://pathofexile2.com/api/trade/live/x', 'wss://pathofexile2.com.evil.io/api/trade/live/x', 'wss://pathofexile2.com/other', 'wss://www.pathofexile.com/api/trade2/live/x']) {
     assert.throws(() => assertLiveSocketUrl(url), url);
   }
 });

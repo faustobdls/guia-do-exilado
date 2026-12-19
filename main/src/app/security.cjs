@@ -47,6 +47,7 @@ function stripTestEnv(env) {
 const MAIN_WINDOW_ONLY = new Set([
   'trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports',
   'lootfilter:apply', 'lootfilter:fetch-update', 'anoints:search',
+  'services:login', 'services:logout', 'services:request',
 ]);
 
 // IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window.
@@ -153,7 +154,7 @@ const REDACTIONS = [
   // Raw headers.
   [/\b((?:set-)?cookie|authorization)(\s*:\s*)[^\r\n"]+/gi, '$1$2[redacted]'],
   // Signed one-shot tokens in trade URLs (live fetch batches, hideout travel).
-  [/(\/api\/trade2\/(?:fetch|whisper)\/)[A-Za-z0-9._~+/=-]{40,}/gi, '$1[redacted]'],
+  [/(\/api\/trade2?\/(?:fetch|whisper)\/)[A-Za-z0-9._~+/=-]{40,}/gi, '$1[redacted]'],
 ];
 
 // Players send the log for support: it must never carry the session.
@@ -165,8 +166,7 @@ function redactSecrets(line) {
 
 // --- live search socket -------------------------------------------------------------------------
 
-const LIVE_ORIGIN = 'wss://www.pathofexile.com';
-const LIVE_PATH = '/api/trade2/live/';
+const { LIVE_ORIGIN, LIVE_PATH } = require('../trade/trade-site.cjs');
 // Only what the site needs on the socket: the session and Cloudflare's cookies.
 const isLiveCookie = (name) => name === 'POESESSID' || /^(cf_|__cf|_cf)/i.test(name);
 

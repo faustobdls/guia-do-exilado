@@ -6,6 +6,7 @@ import { demoFollowBuild } from '../builds/follow/follow-demo';
 import { demoLiveCard, demoLiveState } from '../live-search/live-demo';
 import { demoCastlesCard, demoCastlesState } from '../castles/castles-demo';
 import { demoAuthorFilters } from '../lootfilter/lootfilter-author-demo';
+import { demoMe, demoRequests, demoServices } from '../services/services-demo';
 
 export type * from '../../../../ipc/types';
 
@@ -377,6 +378,35 @@ function browserFallback(): ExiladoBridge {
         dragEnd: () => {},
         pin: () => {},
         openTab: () => {},
+      };
+    })(),
+
+    // --- slot: services ---
+    // Browser test: #/servicos?demo=1 uses sample data (services-demo.ts).
+    services: ((): ExiladoBridge['services'] => {
+      // Sticky for the browser tab, so the top bar links (which drop ?demo=1) keep the sample data.
+      const demo = () => {
+        if (/[?&]demo=1/.test(location.hash)) sessionStorage.setItem('gde-svc-demo', '1');
+        return sessionStorage.getItem('gde-svc-demo') === '1';
+      };
+      const ok = <T>(data: T) => ({ ok: true as const, data });
+      const fail = async () => ({ ok: false as const, code: 'offline' as const, error: appOnly() });
+      const out = { loggedIn: false, user: null, links: [], services: [], rep: null, verifyUrl: null };
+      const me = async () => ok(demo() ? demoMe() : out);
+      const requests = async () => (demo() ? ok(demoRequests()) : fail());
+      return {
+        list: async (_league, kind) => (demo() ? ok({ services: demoServices(kind), at: Date.now() }) : fail()),
+        me,
+        login: fail,
+        logout: async () => ok(out),
+        addLink: fail,
+        removeLink: me,
+        create: fail,
+        remove: me,
+        renew: me,
+        request: fail,
+        requests,
+        vouch: requests,
       };
     })(),
 

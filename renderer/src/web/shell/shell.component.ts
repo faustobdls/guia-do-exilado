@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -23,25 +23,20 @@ import { PartnerBadgeComponent } from '../ui/partner-badge.component';
 import { IntroComponent } from '../ui/intro.component';
 import { CraftDataService } from '../craft/craft-data.service';
 import { CastlesService } from '../castles/castles.service';
-import { CastlesCrestComponent } from '../castles/castles-art.component';
 import { MotionService } from '../ui/motion.service';
 import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
-import { NAV_GROUPS, NavLink, findNav, linkKey } from './nav-groups';
+import { CASTLES, NAV_GROUPS, NavLink, findNav, linkKey } from './nav-groups';
 
 // Same limits as appZoom() in main/src/windowing/zoom.cjs.
 const MIN_SCALE = 0.8;
 const MAX_SCALE = 1.6;
 const CAPTION_BUTTONS_PX = 138;
-// Screens with their own side list: the menu shrinks to icons there and opens over the screen on hover.
-const OWN_SIDE_LIST: readonly string[] = ['/economia', '/filtro'];
-// Below this width (CSS px) the menu does the same, so the screen keeps its room.
-const NARROW_QUERY = '(max-width: 1400px)';
 // Screens outside the menu still name themselves in the bar on top.
-const LONE_PAGES: Readonly<Record<string, string>> = { '/ajuda': 'nav.help', '/configuracoes': 'nav.settings', '/castelos': 'nav.castles' };
+const LONE_PAGES: Readonly<Record<string, string>> = { '/configuracoes': 'nav.settings' };
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, CastlesCrestComponent, SlideIndicatorDirective],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, SlideIndicatorDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
@@ -72,16 +67,17 @@ export class ShellComponent {
   // Records map runs even without opening the tab.
   private readonly mapTracker = inject(MapTrackerService);
   protected readonly lootfilterNotice = inject(LootfilterNoticeService);
-  // The Castles button shows only while the league has a castle war.
+  // The Castles entry shows only while the league has a castle war.
   protected readonly castles = inject(CastlesService);
 
   // The three window buttons are 138 window pixels; the page zoom (interface scale) shrinks that in CSS pixels.
   private readonly cfgSvc = inject(ConfigService);
   protected readonly captionWidth = computed(() => CAPTION_BUTTONS_PX / Math.max(MIN_SCALE, Math.min(MAX_SCALE, Number(this.cfgSvc.config().ui.appScale) || 1)));
 
-  protected readonly castlesUnderAttack = computed(() => this.castles.mine().some((c) => c.underAttack));
+  protected readonly castlesAttacked = computed(() => this.castles.mine().filter((c) => c.underAttack).length);
 
   protected readonly groups = NAV_GROUPS;
+  protected readonly CASTLES = CASTLES;
   private readonly url = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
@@ -102,12 +98,11 @@ export class ShellComponent {
     return lone ? { group: 'nav.group.app', page: lone } : null;
   });
   protected readonly linkKey = linkKey;
-  // Icons only: the choice is kept in the config.
-  protected readonly mini = computed(() => !!this.cfgSvc.config().ui.sideMini);
-  private readonly narrowQuery = window.matchMedia(NARROW_QUERY);
-  private readonly narrow = signal(this.narrowQuery.matches);
-  // A menu collapsed on purpose is already icons only.
-  protected readonly autoMini = computed(() => !this.mini() && (this.narrow() || OWN_SIDE_LIST.includes(this.path().path)));
+  // The menu is icons only and opens over the screen on hover, unless the player pins it open.
+  protected readonly mini = computed(() => false);
+  private readonly pinned = computed(() => !!this.cfgSvc.config().ui.sidePinned);
+  protected readonly autoMini = computed(() => !this.pinned());
+  protected readonly footLabel = computed(() => (this.autoMini() ? 'nav.pin' : 'nav.collapse'));
 
   constructor() {
     // First run: the Help start page opens with the welcome.
@@ -134,17 +129,14 @@ export class ShellComponent {
       craft.pendingImport.set(payload.raw);
       void this.router.navigateByUrl('/ferramentas?tab=craft');
     });
-    const onNarrow = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
-    this.narrowQuery.addEventListener('change', onNarrow);
     inject(DestroyRef).onDestroy(() => {
       unsub();
       unsubCraft();
-      this.narrowQuery.removeEventListener('change', onNarrow);
     });
   }
 
-  protected toggleMini(): void {
-    this.cfgSvc.patch('ui', { sideMini: !this.mini() });
+  protected toggleSide(): void {
+    this.cfgSvc.patch('ui', { sidePinned: this.autoMini(), sideMini: false });
   }
 
   protected isActive(link: NavLink): boolean {

@@ -351,6 +351,16 @@ if (!trade) {
     assert.deepEqual(plan('items/headhunter.txt', BROAD, 'base').preset, 'pseudo');
   });
 
+  test('Mageblood: "Legacy of X(...) — Unscalable Value" acha o legado certo e o efeito por duplicata tem valor (como no EE2)', () => {
+    const p = plan('items/mageblood.txt');
+    assert.deepEqual(p.unmatched, []);
+    const legacies = p.stats.filter((s) => s.tradeId?.startsWith('explicit.stat_264262054|'));
+    assert.deepEqual(legacies.map((s) => s.text), ['Legacy of Gold', 'Legacy of Silver', 'Legacy of Quicksilver', 'Legacy of Jade']);
+    assert.ok(legacies.every((s) => s.value === null));
+    const effect = p.stats.find((s) => /^All Mage's Legacies/.test(s.text));
+    assert.equal(effect?.value, 39);
+  });
+
   test('faixa dos únicos como no EE2: % da faixa do roll, nunca abaixo do mínimo; exato = valor; cargas exatas', () => {
     const by = (p, t) => p.stats.find((s) => s.text === t).min;
     const broad = plan('items/headhunter.txt');

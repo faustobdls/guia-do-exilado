@@ -1,9 +1,10 @@
 'use strict';
 const zlib = require('node:zlib');
+const { SITE, LIVE_ORIGIN, LIVE_PATH, SEARCH_LINK_PREFIX } = require('./trade-site.cjs');
 // Trade site live search: the same socket a browser tab opens with "Live". It only warns; buying is always a player click.
 // Each search pauses after RUN_MS (warned WARN_MS before) and only a click renews it, so nothing stays open unattended.
 
-const LIVE_URL = 'wss://www.pathofexile.com/api/trade2/live/poe2/';
+const LIVE_URL = `${LIVE_ORIGIN}${LIVE_PATH}poe2/`;
 const MAX_SEARCHES = 10;
 const RUN_MS = 60 * 60 * 1000;
 const WARN_MS = 2 * 60 * 1000;
@@ -17,7 +18,7 @@ const MAX_PUSH_IDS = 30;
 // Failed fetches in a row before the search pauses (the site restricts access after many errors).
 const MAX_FETCH_FAILS = 3;
 const NAME_MAX = 60;
-const LINK_RE = /^https:\/\/(?:www\.|br\.)?pathofexile\.com\/trade2\/search\/poe2\/([^/?#]{1,80})(?:\/([A-Za-z0-9_-]{4,16000}={0,2}))?(?:\/live)?\/?(?:\?([^#]*))?(?:#.*)?$/i;
+const LINK_RE = new RegExp(`^${SEARCH_LINK_PREFIX}poe2\\/([^/?#]{1,80})(?:\\/([A-Za-z0-9_-]{4,16000}={0,2}))?(?:\\/live)?\\/?(?:\\?([^#]*))?(?:#.*)?$`, 'i');
 // The site's search ids are now the gzipped query itself, so big searches give ids of thousands of characters.
 const SEARCH_ID_RE = /^[A-Za-z0-9_-]{4,16000}$/;
 // Links made by PoB and the site's share button carry the whole query, gzipped and base64url-encoded ("H4sI" is the gzip header).
@@ -63,7 +64,7 @@ function withQuery(league, obj) {
 }
 
 function searchUrl(league, searchId) {
-  return `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}/${searchId}`;
+  return `${SITE}/trade/search/poe2/${encodeURIComponent(league)}/${searchId}`;
 }
 
 // What a socket message asks for: listing ids to fetch, a signed batch token, or a refused login.

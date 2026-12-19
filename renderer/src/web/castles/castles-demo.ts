@@ -9,12 +9,15 @@ const OWNERS = ['Lobo#4004', 'Areia#2002', 'Tala#3003', 'Brasa#5005', 'Rio#6006'
 const ME = 'Exilado#1001';
 const MINE = [10, 48];
 const SIEGE = [7, 48];
+const BLOOD_MOON = [56, 13];
 const HOUR = 60 * 60 * 1000;
+// Sample friends for the browser preview (the real list lives in config.castles.follow).
+export const DEMO_FOLLOW: readonly string[] = ['Lobo#4004', 'Tala#3003'];
 
 // The API skips index 79, so positions from 79 on are one index ahead.
 const official = (pos: number): number => (pos >= 79 ? pos + 1 : pos);
 
-// Sample data for the browser preview (#/castelos?demo=1 and #/castles-card?demo=1): accounts, "yours" and the siege are examples.
+// Sample data for the browser preview (#/castelos?demo=1 and #/castles-card?demo=1): accounts, "yours", the siege and the blood moon are examples.
 export function demoCastlesState(): CastlesState {
   const now = Date.now();
   const castles: Castle[] = SNAPSHOT.map(([x, y, f, strength, commanders, adjacent], pos) => {
@@ -23,15 +26,16 @@ export function demoCastlesState(): CastlesState {
       index,
       x,
       y,
-      captured: new Date(now - (1 + (pos % 9)) * HOUR).toISOString(),
+      // Spread over three days so the 24 h line and "taken today" have something to show.
+      captured: new Date(now - (0.3 + ((pos * 7) % 31) * 2.2) * HOUR).toISOString(),
       faction: FACTIONS[f],
       account: MINE.includes(index) ? ME : OWNERS[pos % OWNERS.length],
       strength: strength / 100,
       commanders,
       adjacent,
-      flags: SIEGE.includes(index) ? ['under_attack'] : [],
+      flags: [...(SIEGE.includes(index) ? ['under_attack'] : []), ...(BLOOD_MOON.includes(index) ? ['blood_moon'] : [])],
       underAttack: SIEGE.includes(index),
-      bloodMoon: false,
+      bloodMoon: BLOOD_MOON.includes(index),
     };
   });
   const ev = (minutes: number, kind: CastleEvent['kind'], index: number, faction: CastleFaction, previousFaction?: CastleFaction): CastleEvent => ({
@@ -41,7 +45,7 @@ export function demoCastlesState(): CastlesState {
     faction,
     previousFaction,
     account: castles.find((c) => c.index === index)?.account ?? '',
-    mine: MINE.includes(index),
+    mine: MINE.includes(index) || kind === 'lost',
   });
   return {
     status: 'ok',
@@ -58,6 +62,8 @@ export function demoCastlesState(): CastlesState {
       ev(65, 'captured', 2, 'Maraketh', 'Ezomyte'),
       ev(130, 'captured', 9, 'Ezomyte', 'Karui'),
       ev(190, 'captured', 24, 'Maraketh', 'Karui'),
+      ev(260, 'lost', 75, 'Karui', 'Ezomyte'),
+      ev(330, 'attacked', 31, 'Ezomyte'),
     ],
     dayStart: { Ezomyte: 43, Maraketh: 37, Karui: 19 },
     account: ME,

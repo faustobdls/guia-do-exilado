@@ -9,7 +9,7 @@ const { JsonStore } = require('../host-files/store.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const castlesWindow = require('../windowing/castles-window.cjs');
-const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, isMine, cleanAccount, cleanLeague, LEAGUE_RE } = require('./castles.cjs');
+const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, pickAlerts, isMine, cleanAccount, cleanLeague, LEAGUE_RE } = require('./castles.cjs');
 const { CastlesHistory } = require('./castles-history.cjs');
 const tradeAuth = require('../trade/trade-auth.cjs');
 
@@ -96,13 +96,30 @@ function push() {
   castlesWindow.updateCastlesCard(cardState());
 }
 
-function onUpdate({ league, castles, events }) {
+function onUpdate({ league, castles, events, near = [], friends = [] }) {
   void refreshTradeAccount();
   history.record(league, events, castles);
   if (league !== watcher.league) return;
   const list = pickNotifications(events, castles, cfg(), notified);
   if (events.some((e) => e.mine && (e.kind === 'lost' || e.kind === 'attacked'))) castlesWindow.resetCastlesDismissed();
   for (const ev of list) notifyEvent(ev);
+  for (const a of pickAlerts(near, 'near', cfg(), notified)) notifyNear(a);
+  for (const a of pickAlerts(friends, 'friend', cfg(), notified)) notifyFriend(a);
+}
+
+function show(title, body) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body });
+  n.on('click', openTab);
+  n.show();
+}
+
+function notifyNear(a) {
+  show(tr('A guerra chegou perto', 'The war is getting close'), tr(`O Castelo ${a.index}, vizinho do seu, agora é dos ${a.faction}.`, `Castle ${a.index}, next to yours, now belongs to the ${a.faction}.`));
+}
+
+function notifyFriend(a) {
+  show(tr(`${a.account} perdeu um castelo`, `${a.account} lost a castle`), tr(`O Castelo ${a.index} agora é dos ${a.faction}.`, `Castle ${a.index} now belongs to the ${a.faction}.`));
 }
 
 function notifyEvent(ev) {
@@ -170,6 +187,7 @@ function registerCastlesIpc() {
     log: dlog,
     getLeague: currentLeague,
     getAccount: account,
+    getFollowed: () => cfg().follow,
     wants,
     onUpdate,
     onChange: push,

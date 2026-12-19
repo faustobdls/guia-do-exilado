@@ -5,12 +5,13 @@ const shared = require('../app/shared.cjs');
 const { dlog, logUrl } = require('../app/debug-log.cjs');
 const { tr } = require('../app/lang.cjs');
 const { sessionDays, sessionCookieChange } = require('../app/security.cjs');
+const { SITE, API, SITE_HOST_RE, LEGACY_SITE } = require('./trade-site.cjs');
 
 const PARTITION = 'persist:ggg-trade';
-const SITE = 'https://www.pathofexile.com';
 // Anything else goes to the system browser. A sign-in that leaves this window midway breaks (the provider's cookie stays here),
 // so the whole Steam and Microsoft/Xbox flows are allowed.
 const LOGIN_HOSTS = [
+  SITE_HOST_RE,
   /(^|\.)pathofexile\.com$/i,
   /(^|\.)steamcommunity\.com$/i,
   /(^|\.)steampowered\.com$/i,
@@ -24,7 +25,6 @@ const LOGIN_HOSTS = [
 const STATUS_TTL_MS = 5 * 60 * 1000;
 const UNKNOWN_TTL_MS = 60 * 1000;
 const SESSION_COOKIE = 'POESESSID';
-const isSiteDomain = (domain) => /(^|\.)pathofexile\.com$/i.test(domain || '');
 
 let configured = false;
 let loginWin = null;
@@ -50,8 +50,9 @@ function authSession() {
     ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
     // The session cookie has no expiry, so Chromium would drop it on close: it is saved for the days the player picked,
     // counted again whenever the site sends it.
+    // The old domain too: the author's filter pages still live there and sign in on their own.
     ses.cookies.on('changed', (_ev, cookie, _cause, removed) => {
-      if (removed || !cookie.session || cookie.name !== SESSION_COOKIE || !isSiteDomain(cookie.domain)) return;
+      if (removed || !cookie.session || cookie.name !== SESSION_COOKIE || !siteOf(cookie)) return;
       const change = sessionCookieChange(cookie, sessionDays(shared.config), nowS(), true);
       if (change) writeCookie(ses, cookie, change.expirationDate).catch((err) => dlog('trade login: sessão não guardada', { msg: err.message }));
     });
@@ -61,10 +62,19 @@ function authSession() {
 }
 
 const nowS = () => Math.floor(Date.now() / 1000);
+const LEGACY_HOST_RE = /(^|\.)pathofexile\.com$/i;
+
+// Only the two official sites; the address the cookie is written for follows its own domain.
+function siteOf(cookie) {
+  const domain = cookie.domain || '';
+  if (SITE_HOST_RE.test(domain)) return SITE;
+  if (LEGACY_HOST_RE.test(domain)) return LEGACY_SITE;
+  return '';
+}
 
 async function writeCookie(ses, cookie, expirationDate) {
   await ses.cookies.set({
-    url: SITE,
+    url: siteOf(cookie),
     name: cookie.name,
     value: cookie.value,
     domain: cookie.domain,
@@ -83,11 +93,13 @@ async function writeCookie(ses, cookie, expirationDate) {
 async function applySessionDays(renew) {
   try {
     const ses = authSession();
-    const cookie = (await ses.cookies.get({ url: SITE, name: SESSION_COOKIE })).find((c) => isSiteDomain(c.domain));
-    if (!cookie) return;
-    const change = sessionCookieChange(cookie, sessionDays(shared.config), nowS(), renew);
-    if (change) await writeCookie(ses, cookie, change.expirationDate);
-    else if (!cookie.session) await writeCookie(ses, cookie, cookie.expirationDate);
+    for (const url of [SITE, LEGACY_SITE]) {
+      const cookie = (await ses.cookies.get({ url, name: SESSION_COOKIE })).find((c) => siteOf(c) === url);
+      if (!cookie) continue;
+      const change = sessionCookieChange(cookie, sessionDays(shared.config), nowS(), renew);
+      if (change) await writeCookie(ses, cookie, change.expirationDate);
+      else if (!cookie.session) await writeCookie(ses, cookie, cookie.expirationDate);
+    }
   } catch (err) {
     dlog('trade login: sessão não regravada', { msg: err.message });
   }
@@ -129,34 +141,28 @@ async function canSign() {
 
 // One page of the site, redirects not followed. Electron throws on a redirect instead of answering it (the request did
 // reach the site), so it comes back as a plain 302.
-async function openPage(ses, url, timeoutMs) {
+async function openPage(ses, url, timeoutMs, headers = {}) {
   try {
-    return await ses.fetch(url, { credentials: 'include', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
+    return await ses.fetch(url, { credentials: 'include', redirect: 'manual', headers, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     if (/redirect was cancelled/i.test(err?.message)) return new Response(null, { status: 302 });
     throw err;
   }
 }
 
-// 200 = signed in, 401 or /login redirect = not; anything else (Cloudflare 403, site down) = null, last state kept.
+// The ignore list answers only signed in (checked 18/12/2026): 200 = signed in, 401 = not; anything else (Cloudflare 403, site down) = null, last state kept.
+const SIGNED_IN_URL = `${API}/ignore`;
+const JSON_HEADERS = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+
 async function askSite() {
-  const res = await openPage(authSession(), `${SITE}/my-account`, 10_000);
+  const res = await openPage(authSession(), SIGNED_IN_URL, 10_000, JSON_HEADERS);
   if (res.status === 401 || (res.status >= 300 && res.status < 400)) return { loggedIn: false, account: '' };
   if (res.status !== 200) {
     dlog('trade login: estado desconhecido', { status: res.status });
     return null;
   }
-  const html = await res.text().catch(() => '');
-  const m = /\/account\/view-profile\/([^"'/?#<\s]+)/i.exec(html);
-  let account = '';
-  if (m) {
-    try {
-      account = decodeURIComponent(m[1]).slice(0, 64);
-    } catch {
-      account = '';
-    }
-  }
-  return { loggedIn: true, account };
+  // The new site shows the account name only through its own token, so the app just says "signed in".
+  return { loggedIn: true, account: '' };
 }
 
 function publicState() {
@@ -252,7 +258,7 @@ function login() {
     } catch {
       return;
     }
-    if (!/(^|\.)pathofexile\.com$/i.test(u.hostname) || /^\/login/i.test(u.pathname)) return;
+    if (!SITE_HOST_RE.test(u.hostname) || /^\/login/i.test(u.pathname)) return;
     if (/^\/my-account/i.test(u.pathname)) {
       expired = false;
       state = { loggedIn: true, account: state.account, checkedAt: 0 };
@@ -273,14 +279,14 @@ function login() {
 
 const SIGN_OUT_TIMEOUT_MS = 8_000;
 
-// A throwaway in-memory session holding a copy of the cookies.
-async function withCookies(cookies, userAgent, work) {
+// A throwaway in-memory session holding a copy of one site's cookies.
+async function withCookies(site, cookies, userAgent, work) {
   const ses = session.fromPartition(`gde-sign-out-${Date.now()}-${Math.random()}`);
   ses.setUserAgent(userAgent);
-  const open = (url) => openPage(ses, url, SIGN_OUT_TIMEOUT_MS);
+  const open = (url, headers) => openPage(ses, url, SIGN_OUT_TIMEOUT_MS, headers);
   try {
     for (const c of cookies) {
-      await ses.cookies.set({ url: SITE, name: c.name, value: c.value, path: c.path, secure: c.secure, httpOnly: c.httpOnly, ...(c.hostOnly ? {} : { domain: c.domain }) });
+      await ses.cookies.set({ url: site, name: c.name, value: c.value, path: c.path, secure: c.secure, httpOnly: c.httpOnly, ...(c.hostOnly ? {} : { domain: c.domain }) });
     }
     return await work(open);
   } finally {
@@ -288,29 +294,32 @@ async function withCookies(cookies, userAgent, work) {
   }
 }
 
-// The account page's own sign-out link (it may carry a check value); /logout when the page does not show one.
-function signOutLink(html) {
+// The old site's account page has its own sign-out link (it may carry a check value); /logout when the page does not show one.
+function signOutLink(html, site) {
   const href = /href=["']([^"']*\/logout(?:[?/][^"']*)?)["']/i.exec(html)?.[1];
   try {
-    const u = new URL(href.replace(/&amp;/g, '&'), SITE);
-    if (u.origin === SITE) return u.href;
+    const u = new URL(href.replace(/&amp;/g, '&'), site);
+    if (u.origin === site) return u.href;
   } catch {
     /* no link on the page */
   }
-  return `${SITE}/logout`;
+  return `${site}/logout`;
 }
 
 /**
- * Ends the session on the site, so a copied cookie stops working, then tries the old cookies again to be sure.
+ * Ends the session on one site, so a copied cookie stops working, then tries the old cookies again to be sure.
  * true = the site refused them, false = they still work, null = could not tell (Cloudflare, no connection).
  */
-async function endOnSite(cookies, userAgent) {
+async function endOnSite(site, cookies, userAgent) {
+  // The new site's account page answers 200 to anyone, so the ignore list tells; the old one redirects to its sign-in.
+  const legacy = site === LEGACY_SITE;
+  const probe = (open) => (legacy ? open(`${site}/my-account`) : open(SIGNED_IN_URL, JSON_HEADERS));
   try {
-    await withCookies(cookies, userAgent, async (open) => {
-      const page = await open(`${SITE}/my-account`);
-      await open(signOutLink(page.status === 200 ? await page.text() : ''));
+    await withCookies(site, cookies, userAgent, async (open) => {
+      const page = legacy ? await probe(open) : null;
+      await open(signOutLink(page?.status === 200 ? await page.text() : '', site));
     });
-    const after = await withCookies(cookies, userAgent, (open) => open(`${SITE}/my-account`));
+    const after = await withCookies(site, cookies, userAgent, probe);
     if (after.status === 200) return false;
     return after.status === 401 || (after.status >= 300 && after.status < 400) ? true : null;
   } catch (err) {
@@ -319,16 +328,26 @@ async function endOnSite(cookies, userAgent) {
   }
 }
 
+// Every site with a saved session: one still working or unknown decides the answer. null = nothing to end.
+async function endEverywhere(bySite, userAgent) {
+  const results = await Promise.all(
+    bySite.filter((b) => b.cookies.some((c) => c.name === SESSION_COOKIE)).map((b) => endOnSite(b.site, b.cookies, userAgent)),
+  );
+  if (results.includes(false)) return false;
+  return results.length && !results.includes(null) ? true : null;
+}
+
 async function logout() {
   if (loginWin && !loginWin.isDestroyed()) loginWin.close();
   const ses = authSession();
-  const cookies = (await ses.cookies.get({ url: SITE })).filter((c) => isSiteDomain(c.domain));
+  const bySite = [];
+  for (const site of [SITE, LEGACY_SITE]) bySite.push({ site, cookies: (await ses.cookies.get({ url: site })).filter((c) => siteOf(c) === site) });
   // Cleared here first: a slow site or a closed app never leaves the login behind.
   await ses.clearStorageData();
   await ses.clearCache();
   state = { loggedIn: false, account: '', checkedAt: Date.now() };
   expired = false;
-  const endedOnSite = cookies.some((c) => c.name === SESSION_COOKIE) ? await endOnSite(cookies, ses.getUserAgent()) : null;
+  const endedOnSite = await endEverywhere(bySite, ses.getUserAgent());
   dlog('trade login: saiu', { site: endedOnSite });
   return { ...publicState(), endedOnSite };
 }

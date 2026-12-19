@@ -1,11 +1,11 @@
-// Two columns: the side menu on the left; the bar with the window buttons, the screen and the status bar on the right.
+// The bar on top spans the window; below it the side menu and the screen, then the status bar.
 :host {
   display: grid;
   // minmax(0, 1fr): a wide screen never makes the whole app wider than the window.
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'side top'
+    'top top'
     'side content'
     'status status';
   height: 100vh;
@@ -41,39 +41,22 @@
   }
 }
 
-.brand {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 52px; /* main-window.cjs TOPBAR_PX: same height as the window buttons */
-  padding: 0 20px;
-  border-bottom: 1px solid var(--line);
-  overflow: hidden;
-  -webkit-app-region: drag;
-  .emblem {
-    width: 26px;
-    height: 52px;
-    margin-top: -4px;
-    flex: none;
-  }
-  .name {
-    font-family: var(--font-title);
-    font-size: var(--fs-lg);
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    color: var(--title);
-    white-space: nowrap;
-  }
-}
-
 .side-nav {
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   padding: 6px 12px 8px;
-  scrollbar-width: thin;
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: transparent;
+    border: 0;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background: var(--copper-dim);
+  }
 }
 
 // Group caption: small copper capitals with a fading line.
@@ -176,6 +159,82 @@
   box-shadow: 0 0 8px rgba(255, 155, 74, 0.85);
 }
 
+// Featured entries: a tinted tile and coloured title text, no box around them.
+.fi {
+  --c: 255, 255, 255;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 40px;
+  margin: 1px 0;
+  padding: 0 10px 0 8px;
+  border-radius: 9px;
+  font-family: var(--font-title);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+  .tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: rgba(var(--c), 0.12);
+    color: rgb(var(--c));
+  }
+  .lab {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: rgba(var(--c), 0.92);
+    filter: saturate(0.75) brightness(1.15);
+  }
+  .badge {
+    flex: none;
+    padding: 0 7px;
+    border-radius: 99px;
+    background: rgba(var(--c), 0.16);
+    color: rgb(var(--c));
+    font-family: var(--font-body);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+  .dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--danger);
+  }
+  &:hover {
+    background: rgba(var(--c), 0.07);
+  }
+  &.active {
+    background: rgba(var(--c), 0.1);
+  }
+  &:focus-visible {
+    outline: 2px solid rgb(var(--c));
+    outline-offset: -2px;
+  }
+  &.war {
+    --c: 230, 104, 84;
+  }
+  &.market {
+    --c: 226, 186, 82;
+  }
+  &.help {
+    --c: 110, 196, 132;
+  }
+}
+
 .side-foot {
   flex: none;
   padding: 8px 12px 10px;
@@ -190,12 +249,8 @@
 
 // Icons only: chosen with Collapse, or while the mouse is away on narrow windows and on screens that bring their own side list (Economy, Filter).
 @mixin side-icons {
-  .brand {
-    justify-content: center;
-    padding: 0;
-  }
-  .name,
   .lab,
+  .fi .badge,
   .cap-t,
   .side-dot {
     display: none;
@@ -209,20 +264,26 @@
       background: var(--line-2);
     }
   }
-  .side-item {
+  .side-item,
+  .fi {
     justify-content: center;
     padding: 0;
   }
+  .fi .dot {
+    position: absolute;
+    top: 5px;
+    right: 9px;
+  }
   .side-foot {
     padding: 8px 10px 10px;
-    app-icon {
-      transform: rotate(180deg);
-    }
   }
 }
 .side.mini {
   width: 68px;
   @include side-icons;
+  .side-foot app-icon {
+    transform: rotate(180deg);
+  }
 }
 .side.auto {
   width: 68px;
@@ -252,6 +313,9 @@
   .side-item {
     height: 33px;
   }
+  .fi {
+    height: 35px;
+  }
   .cap {
     margin: 9px 10px 4px;
   }
@@ -267,7 +331,7 @@
   gap: 14px;
   height: 52px; /* main-window.cjs TOPBAR_PX: the window buttons get the same height */
   /* The window buttons' width at the current interface scale (shell.component.ts captionWidth). */
-  padding: 0 var(--caption-w, 138px) 0 var(--page-x);
+  padding: 0 var(--caption-w, 138px) 0 0;
   border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, #211c18, rgba(24, 22, 19, 0.75));
   view-transition-name: topbar;
@@ -284,12 +348,45 @@
   }
 }
 
+// Always on view; as wide as the open menu, so the crumb lines up with the screen.
+.brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 26px 0 20px;
+  overflow: hidden;
+  &.wide {
+    width: 236px;
+    padding-right: 20px;
+  }
+  .emblem {
+    width: 26px;
+    height: 52px;
+    margin-top: -4px;
+    flex: none;
+  }
+  .name {
+    font-family: var(--font-title);
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--title);
+    white-space: nowrap;
+  }
+}
+
 // Where you are: "Items › Craft".
 .crumb {
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 9px;
   min-width: 0;
+  height: 26px;
+  margin-left: -14px;
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
   white-space: nowrap;
   .crumb-group {
     color: var(--muted);
@@ -376,39 +473,9 @@
   }
 }
 
-// Copper like the rest of the app, but with a pulsing glow: people kept missing the Help.
-.tool.help-btn {
-  width: auto;
-  padding: 0 14px;
-  border: 1px solid var(--copper);
-  background: linear-gradient(180deg, #34251a, #241a12);
-  color: #ffe6cc;
-  font-family: var(--font-title);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  border-radius: 11px;
-  box-shadow: 0 0 10px rgba(227, 140, 70, 0.45);
-  animation: help-glow 2.4s ease-in-out infinite;
-  animation-play-state: var(--loop-play, running);
-  &:hover,
-  &.active {
-    border-color: var(--copper-2);
-    background: linear-gradient(180deg, #45301f, #2e2016);
-    color: #fff3e2;
-  }
-}
-@keyframes help-glow {
-  50% {
-    box-shadow: 0 0 20px rgba(255, 155, 74, 0.75);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .tool.help-btn {
-    animation: none;
-  }
-  .side {
+  .side,
+  .fi {
     transition: none;
   }
 }
@@ -417,6 +484,8 @@
   grid-area: content;
   min-height: 0;
   overflow: auto;
+  // Sticky headers inside a screen must stay under the menu when it opens over the content.
+  isolation: isolate;
 }
 
 .statusbar {
@@ -505,38 +574,3 @@
     color: var(--muted);
   }
 }
-
-// Castles: a copper badge beside Settings while the league has a castle war.
-.tool.war {
-  position: relative;
-  width: auto;
-  gap: 7px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 12px 0 7px;
-  border-color: var(--copper-dim);
-  background: linear-gradient(180deg, #2c2016, #1f1812);
-  color: var(--copper-2);
-  font-family: var(--font-title);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: none;
-  white-space: nowrap;
-  &:hover,
-  &.active {
-    border-color: var(--copper-2);
-    color: #fff3e2;
-  }
-  &.active {
-    box-shadow: 0 0 14px rgba(227, 140, 70, 0.3);
-  }
-}
-.war-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 8px var(--danger);
-}
-

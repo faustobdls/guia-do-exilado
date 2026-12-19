@@ -267,13 +267,13 @@ test('câmbio: estoque mínimo só ligado e com pilha maior que 1', () => {
 });
 
 test('links do site: busca com id, busca sem id (falhou) e câmbio com a moeda escolhida', () => {
-  assert.equal(searchSiteUrl('Rise of the Abyssal', 'AbC123', {}), 'https://www.pathofexile.com/trade2/search/poe2/Rise%20of%20the%20Abyssal/AbC123');
+  assert.equal(searchSiteUrl('Rise of the Abyssal', 'AbC123', {}), 'https://pathofexile2.com/trade/search/poe2/Rise%20of%20the%20Abyssal/AbC123');
   const body = { query: { status: { option: 'online' }, type: 'Breach Ring' }, sort: { price: 'asc' } };
   const failed = new URL(searchSiteUrl('Standard', '', body));
-  assert.equal(failed.pathname, '/trade2/search/poe2/Standard');
+  assert.equal(failed.pathname, '/trade/search/poe2/Standard');
   assert.deepEqual(JSON.parse(failed.searchParams.get('q')), body);
   const x = new URL(exchangeSiteUrl('Standard', 'chaos', 'exalted', 'securable', 10));
-  assert.equal(x.pathname, '/trade2/exchange/poe2/Standard');
+  assert.equal(x.pathname, '/trade/exchange/poe2/Standard');
   assert.deepEqual(JSON.parse(x.searchParams.get('q')), { exchange: { status: { option: 'online' }, have: ['exalted'], want: ['chaos'], minimum: 10 } });
   assert.equal(JSON.parse(new URL(exchangeSiteUrl('Standard', 'chaos', 'divine', 'any')).searchParams.get('q')).exchange.minimum, undefined);
 });

@@ -14,7 +14,7 @@ const { sendWhisper } = require('./trade-ipc.cjs');
 const { LIVE_WAIT_MS } = require('./trade.cjs');
 const { LiveSearches, LiveError, parseLink, WARN_MS, MAX_SEARCHES, RUN_MS } = require('./trade-live.cjs');
 
-const SITE = 'https://www.pathofexile.com';
+const { SITE, SITE_HOST } = require('./trade-site.cjs');
 const MAX_FOUND = 30;
 const CARD_ROWS = 3;
 // A listing with no hideout token stays on the card this long.
@@ -48,7 +48,7 @@ function getLive() {
 async function openSocket(url) {
   // The site asked to wait (429): the socket waits too.
   const trade = shared.trade;
-  const until = Math.max(trade?.hostBlockedUntil?.get('www.pathofexile.com') || 0, trade?.gates?.fetch?.blockedUntil || 0);
+  const until = Math.max(trade?.hostBlockedUntil?.get(SITE_HOST) || 0, trade?.gates?.fetch?.blockedUntil || 0);
   if (until > Date.now()) throw new Error('rate limited');
   // The session only ever goes to the official live search address, with only the cookies it needs.
   const target = assertLiveSocketUrl(url);

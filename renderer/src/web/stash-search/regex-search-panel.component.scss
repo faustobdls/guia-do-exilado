@@ -1,3 +1,5 @@
+@use 'rx-scroll' as rx;
+
 :host {
   display: block;
   min-height: 0;
@@ -74,16 +76,18 @@
 .pb {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 12px 16px;
+  padding: 12px 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  scrollbar-width: thin;
+  @include rx.column;
   p {
     margin: 0;
   }
+}
+.panel:hover .pb,
+.panel:focus-within .pb {
+  @include rx.thumb-visible;
 }
 
 .picks {

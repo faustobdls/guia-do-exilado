@@ -7,11 +7,11 @@ const path = require('node:path');
 const tradeAuth = require('./trade-auth.cjs');
 const checkWindow = require('./trade-check-window.cjs');
 
-const GGG = 'https://www.pathofexile.com';
+const site = require('./trade-site.cjs');
+
+const API = site.API;
 const NINJA = 'https://poe.ninja';
-const ALLOWED_HOSTS = new Set(['www.pathofexile.com', 'br.pathofexile.com', 'poe.ninja']);
-// Only the modifier list, to translate items copied from a Portuguese client.
-const GGG_PT = 'https://br.pathofexile.com';
+const ALLOWED_HOSTS = new Set([site.SITE_HOST, site.LEGACY_HOST, 'poe.ninja']);
 const MAX_WAIT_MS = 1500;
 // Live search: a batch that cannot go out soon is dropped, never queued (the price check shares the same limit).
 const LIVE_WAIT_MS = 3000;
@@ -196,7 +196,7 @@ class TradeClient {
       throw new TradeError(tr(`Aguarde ${s} s para pesquisar de novo.`, `Wait ${s} s before searching again.`), { retry: s });
     }
     // Login first: a signed-out request never uses up a rate slot.
-    const signed = !forceAnonymous && host === 'www.pathofexile.com' && (await this.hasLogin());
+    const signed = !forceAnonymous && host === site.SITE_HOST && (await this.hasLogin());
     if (requireLogin && !signed) throw new TradeError(tr('Entre na sua conta do trade em Configurações → Preço.', 'Sign in to the trade site in Settings → Price.'), { code: 'login' });
     const g = gate ? this.gates[gate] : null;
     if (g) {
@@ -226,7 +226,7 @@ class TradeClient {
     try {
       res = await doFetch(url, {
         method,
-        headers: { Accept: 'application/json', 'User-Agent': userAgent, ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+        headers: { Accept: 'application/json', 'User-Agent': userAgent, ...(ggg ? site.EN_HEADERS : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
         body: body ? JSON.stringify(body) : undefined,
         ...(fresh ? { cache: 'no-cache' } : {}),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -276,9 +276,9 @@ class TradeClient {
     if (guess && !force && Date.now() - guess.at < FAIL_TTL_MS) return guess.value;
     const failure = !force && this.recentFailure('leagues');
     if (failure) throw failure;
-    const tradeList = this.http(`${GGG}/api/trade2/data/leagues`, { fresh: force, forceAnonymous: true }).catch((err) => { throw this.failed('leagues', err); });
+    const tradeList = this.tradeLeagues(force).catch((err) => ({ err }));
     const [j, st] = await Promise.all([tradeList, this.http(`${NINJA}/poe2/api/data/index-state`, { fresh: force }).catch((err) => { this.log('liga: index-state falhou, liga adivinhada', { msg: err.message }); return null; })]);
-    const list = (j.result || []).map((l) => ({ id: l.id, text: l.text || l.id }));
+    const list = j.err ? this.ninjaLeagues(st, j.err) : (j.result || []).map((l) => ({ id: l.id, text: l.text || l.id }));
     let suggested = '';
     try {
       const cur = (st?.economyLeagues || []).find((l) => l.indexed && !l.hardcore && l.name !== 'Standard' && list.some((x) => x.id === l.name));
@@ -297,8 +297,21 @@ class TradeClient {
     return result;
   }
 
+  // The check window only clears the new site, so a blocked old address falls back to poe.ninja's names (same ids as the trade site).
+  ninjaLeagues(st, err) {
+    const names = (st?.economyLeagues || []).map((l) => l?.name).filter((n) => typeof n === 'string' && n);
+    if (!names.length) throw this.failed('leagues', err);
+    this.log('liga: lista do trade falhou, usando a do poe.ninja', { msg: err.message });
+    return [...new Set(names)].map((id) => ({ id, text: id }));
+  }
+
+  // The new site answers 401 for leagues even signed in (18/12/2026), which would drop the login; the old address still answers.
+  tradeLeagues(force) {
+    return this.http(`${site.LEGACY_SITE}/api/trade2/data/leagues`, { fresh: force, forceAnonymous: true });
+  }
+
   async warmUp(league, pt = false) {
-    // The first request to the br site takes a few seconds.
+    // The first Portuguese download takes a few seconds.
     if (pt) void this.statsPt().catch(() => null);
     const [, l] = await Promise.allSettled([this.data(), this.leagues()]);
     const id = league || (l.status === 'fulfilled' ? l.value.suggested : '');
@@ -306,27 +319,27 @@ class TradeClient {
   }
 
   data() {
-    return this.siteData('data', GGG, 'trade-data-en.json', true);
+    return this.siteData('data', {}, 'trade-data-en.json', true);
   }
 
   // Same lists in the same order as the English site (same ids).
   statsPt() {
-    return this.siteData('data-pt', GGG_PT, 'trade-data-pt.json', false);
+    return this.siteData('data-pt', site.PT_HEADERS, 'trade-data-pt.json', false);
   }
 
   // The start-up warm-up and the window ask at the same time: one download serves both.
-  siteData(key, base, name, stamp) {
+  siteData(key, headers, name, stamp) {
     const mem = this.cached(key, DATA_TTL_MS);
     if (mem) return Promise.resolve(mem);
     let pending = this.loading.get(key);
     if (!pending) {
-      pending = this.loadSiteData(key, base, name, stamp).finally(() => this.loading.delete(key));
+      pending = this.loadSiteData(key, headers, name, stamp).finally(() => this.loading.delete(key));
       this.loading.set(key, pending);
     }
     return pending;
   }
 
-  async loadSiteData(key, base, name, stamp) {
+  async loadSiteData(key, headers, name, stamp) {
     const file = path.join(this.dataDir, name);
     try {
       const st = fs.statSync(file);
@@ -337,7 +350,7 @@ class TradeClient {
     let failure = this.recentFailure(key);
     if (!failure) {
       try {
-        const [stats, items, stat] = await Promise.all(['stats', 'items', 'static'].map((p) => this.http(`${base}/api/trade2/data/${p}`, { forceAnonymous: true })));
+        const [stats, items, stat] = await Promise.all(['stats', 'items', 'static'].map((p) => this.http(`${API}/data/${p}`, { forceAnonymous: true, headers })));
         const data = { stats: stats.result, items: items.result, static: stat.result, ...(stamp ? { at: Date.now() } : {}) };
         try {
           fs.mkdirSync(this.dataDir, { recursive: true });
@@ -379,7 +392,7 @@ class TradeClient {
     // Price check only: the upgrade search sets its own longer wait.
     if (opts.maxWaitMs == null) this.precheck(['search', 'fetch']);
     if (opts.background) this.precheck(['search'], BACKGROUND_SHARE);
-    const j = await this.httpOrAnonymous(`${GGG}/api/trade2/search/poe2/${encodeURIComponent(league)}`, {
+    const j = await this.httpOrAnonymous(`${API}/search/poe2/${encodeURIComponent(league)}`, {
       method: 'POST',
       body: query,
       gate: 'search',
@@ -395,7 +408,7 @@ class TradeClient {
     const key = 'fetch:' + (opts.forceAnonymous ? 'anon:' : '') + ids.join(',');
     const hit = this.cached(key, CACHE_TTL_MS);
     if (hit) return hit.map((r) => (r.listing && this.spentTokens.has(r.listing.hideout_token) ? { ...r, listing: { ...r.listing, hideout_token: undefined } } : r));
-    const j = await this.httpOrAnonymous(`${GGG}/api/trade2/fetch/${ids.join(',')}?query=${queryId}&realm=poe2`, {
+    const j = await this.httpOrAnonymous(`${API}/fetch/${ids.join(',')}?query=${queryId}&realm=poe2`, {
       gate: 'fetch',
       maxWaitMs: opts.maxWaitMs ?? MAX_WAIT_MS,
       forceAnonymous: !!opts.forceAnonymous,
@@ -409,7 +422,7 @@ class TradeClient {
   // Live search may send one signed token for a batch of new listings; it dies in seconds, so it is fetched once and never cached.
   async fetchLiveBatch(token, queryId) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9._-]{16,4096}$/.test(token) || !/^[A-Za-z0-9_-]+$/.test(String(queryId))) throw new TradeError(tr('Consulta inválida', 'Invalid query'));
-    const j = await this.http(`${GGG}/api/trade2/fetch/${token}?query=${queryId}&realm=poe2`, { gate: 'fetch', maxWaitMs: LIVE_WAIT_MS, requireLogin: true, fresh: true });
+    const j = await this.http(`${API}/fetch/${token}?query=${queryId}&realm=poe2`, { gate: 'fetch', maxWaitMs: LIVE_WAIT_MS, requireLogin: true, fresh: true });
     return (j.result || []).filter(Boolean);
   }
 
@@ -418,7 +431,7 @@ class TradeClient {
     if (typeof token !== 'string' || !/^[A-Za-z0-9._~+/=-]{16,4096}$/.test(token)) throw new TradeError(tr('Anúncio sem viagem ao esconderijo.', 'This listing has no hideout travel.'));
     // Checked before the rate gate, so a click while signed out does not use up the next slot.
     if (!(await this.hasLogin())) throw new TradeError(tr('Entre na sua conta do trade em Configurações → Preço.', 'Sign in to the trade site in Settings → Price.'), { code: 'login' });
-    const j = await this.http(`${GGG}/api/trade2/whisper`, {
+    const j = await this.http(`${API}/whisper`, {
       method: 'POST',
       body: { token },
       gate: 'travel',
@@ -443,7 +456,7 @@ class TradeClient {
     const hit = this.cached(key, CACHE_TTL_MS);
     if (hit) return hit;
     this.precheck(['exchange']);
-    const j = await this.httpOrAnonymous(`${GGG}/api/trade2/exchange/poe2/${encodeURIComponent(league)}`, { method: 'POST', body: query, gate: 'exchange' });
+    const j = await this.httpOrAnonymous(`${API}/exchange/poe2/${encodeURIComponent(league)}`, { method: 'POST', body: query, gate: 'exchange' });
     const result = Array.isArray(j.result) ? j.result : Object.values(j.result || {});
     return this.remember(key, { id: j.id, total: j.total || 0, result });
   }

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, output, signal } from '@angular/core';
-import { tradeSiteUrl, travelSpent } from '../background/trade-site';
+import { TRADE_SEARCH_LINK_RE, tradeSiteUrl, travelSpent } from '../background/trade-site';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -579,7 +579,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     const slot = this.activeSlot();
     const url = this.pasteUrl().trim();
     if (!this.pob.activeProfile()?.xmlPath || !slot || !url || this.searching()) return;
-    if (!/^https:\/\/(www\.|br\.)?pathofexile\.com\/trade2\/search\//i.test(url)) {
+    if (!TRADE_SEARCH_LINK_RE.test(url)) {
       this.error.set(this.i18n.t('pob.up.url.invalid'));
       return;
     }

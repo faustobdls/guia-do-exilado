@@ -71,6 +71,9 @@ const tradeLiveIpc = require('./trade/trade-live-ipc.cjs');
 // --- slot: castles ---
 const castlesIpc = require('./castles/castles-ipc.cjs');
 
+// --- slot: services ---
+const servicesIpc = require('./services/services-ipc.cjs');
+
 // Test-only switches that loosen the focus and clipboard checks never apply to a release build.
 if (app.isPackaged) security.stripTestEnv(process.env);
 
@@ -143,6 +146,9 @@ function registerIpc() {
 
   // --- slot: castles ---
   castlesIpc.registerCastlesIpc();
+
+  // --- slot: services ---
+  servicesIpc.registerServicesIpc();
 }
 
 app.on('second-instance', () => mainWindow.showMain());
@@ -152,7 +158,7 @@ const navRules = { packaged: app.isPackaged, rendererDir: RENDERER_DIR };
 app.on('web-contents-created', (_e, wc) => {
   const guard = (ev, url) => {
     // These load outside sites, have no preload and keep their own navigation rules.
-    if (tradeAuth.isLoginContents(wc) || tradeCheck.isCheckContents(wc) || followPages.isPageContents(wc) || authorWindow.isAuthorContents(wc)) return;
+    if (tradeAuth.isLoginContents(wc) || tradeCheck.isCheckContents(wc) || followPages.isPageContents(wc) || authorWindow.isAuthorContents(wc) || servicesIpc.isLoginContents(wc)) return;
     if (security.isAllowedNavigation(url, navRules)) return;
     ev.preventDefault();
     dlog('navegação bloqueada', { url: logUrl(url) });

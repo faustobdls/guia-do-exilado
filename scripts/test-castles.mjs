@@ -1,11 +1,12 @@
 // Usage: npm run test:castles
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import path from 'node:path';
+import { createRequire, registerHooks } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const castles = require('../main/src/castles/castles.cjs');
 const { CastlesHistory, localDay, DAY_MS } = require('../main/src/castles/castles-history.cjs');
-const { CastlesWatcher, NotifyOnce, castlesUrl, parseReply, diffCastles, pickNotifications, AUTO_MIN_MS, MANUAL_MIN_MS, NO_WAR_MS, PROBE_MS, MAX_BYTES } = castles;
+const { CastlesWatcher, NotifyOnce, castlesUrl, parseReply, diffCastles, pickNotifications, pickAlerts, nearbyCaptures, followedLosses, cleanFollowed, AUTO_MIN_MS, MANUAL_MIN_MS, NO_WAR_MS, PROBE_MS, MAX_BYTES } = castles;
 
 let checked = 0;
 let errors = 0;
@@ -340,6 +341,161 @@ await test('histórico: arquivo estranho não quebra nem vira protótipo', () =>
   assert.equal(h.leagues.has('bad/name'), false);
   const broken = new CastlesHistory({ store: { read: () => { throw new Error('io'); }, write: () => true } });
   assert.deepEqual(broken.view('Conquerors of Wraeclast'), { events: [], dayStart: null });
+});
+
+await test('guerra chegou perto: vizinho do meu castelo trocou de dono, um aviso por captura', () => {
+  const me = 'Me#1111';
+  const before = parseReply(reply([row(1, { account: me, adjacent_castle_indices: [2, 4] }), row(2), row(3), row(4, { account: 'Friend#2222' })])).castles;
+  const after = parseReply(reply([row(1, { account: me, adjacent_castle_indices: [2, 4] }), row(2, { faction: 'Karui', account: 'Bad#3333', captured: '2026-12-17T15:00:00Z' }), row(3, { faction: 'Karui', account: 'Far#4444' }), row(4, { account: me })])).castles;
+  const near = nearbyCaptures(before, after, me);
+  assert.deepEqual(near.map((a) => [a.index, a.faction, a.previousFaction, a.near]), [[2, 'Karui', 'Ezomyte', 1]]);
+  assert.deepEqual(nearbyCaptures([], after, me), []);
+  assert.deepEqual(nearbyCaptures(before, after, ''), []);
+  const once = new NotifyOnce();
+  assert.equal(pickAlerts(near, 'near', {}, once).length, 1);
+  assert.equal(pickAlerts(near, 'near', {}, once).length, 0);
+  assert.equal(pickAlerts(near, 'near', { notifyAttack: false }, new NotifyOnce()).length, 0);
+  const many = [1, 2, 3].map((index) => ({ index, captured: 'x' }));
+  const o2 = new NotifyOnce();
+  assert.equal(pickAlerts(many, 'near', {}, o2).length, 1);
+  assert.equal(pickAlerts(many, 'near', {}, o2).length, 0);
+});
+
+await test('amigo seguido perdeu castelo', () => {
+  const before = parseReply(reply([row(1, { account: 'Lobo#4004' }), row(2, { account: 'Tala#3003' }), row(3, { account: 'Lobo#4004' })])).castles;
+  const after = parseReply(reply([row(1, { account: 'X#1234', faction: 'Karui' }), row(2, { account: 'Tala#3003' }), row(3, { account: 'lobo#4004' })])).castles;
+  const lost = followedLosses(before, after, ['lobo#4004', 'Tala#3003']);
+  assert.deepEqual(lost.map((a) => [a.index, a.account, a.faction]), [[1, 'lobo#4004', 'Karui']]);
+  assert.deepEqual(followedLosses(before, after, []), []);
+  // Following yourself must not add a second alert on top of the own-castle "lost" one.
+  assert.deepEqual(followedLosses(before, after, ['lobo#4004', 'Tala#3003'], 'LOBO#4004'), []);
+  assert.equal(pickAlerts(lost, 'friend', { notifyLost: false }, new NotifyOnce()).length, 0);
+  assert.equal(pickAlerts(lost, 'friend', {}, new NotifyOnce()).length, 1);
+  assert.deepEqual(cleanFollowed(['Ana#1234', 'ana#1234', 'bad', 7, 'Bia#9999 ', 'x'.repeat(80) + '#1234']), ['Ana#1234', 'Bia#9999']);
+  assert.deepEqual(cleanFollowed('Ana#1234'), []);
+});
+
+await test('leitura nova manda os vizinhos e amigos para os avisos', async () => {
+  const { clock, w, updates, setReply: setNext } = setup({ account: 'Me#1111' });
+  w.getFollowed = () => ['P2#1234'];
+  setNext(() => response(200, reply([row(1, { account: 'Me#1111', adjacent_castle_indices: [2] }), row(2, { account: 'P2#1234' })])));
+  w.update();
+  await clock.advance(0);
+  setNext(() => response(200, reply([row(1, { account: 'Me#1111', adjacent_castle_indices: [2] }), row(2, { account: 'Z#1234', faction: 'Karui' })])));
+  await clock.advance(AUTO_MIN_MS);
+  const last = updates.at(-1);
+  assert.deepEqual(last.near.map((a) => a.index), [2]);
+  assert.deepEqual(last.friends.map((a) => a.account), ['P2#1234']);
+});
+
+// Pure helpers of the tab (TypeScript, loaded straight from the renderer).
+registerHooks({
+  resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
+});
+const data = await import('../renderer/src/web/castles/castles-data.ts');
+const paint = await import('../renderer/src/web/castles/castles-paint.ts');
+
+const C = (index, faction, extra = {}) => ({ index, x: index, y: 0, captured: '2026-12-17T10:00:00.000Z', faction, account: '', strength: 0.5, commanders: 10, adjacent: [], flags: [], underAttack: false, bloodMoon: false, ...extra });
+
+await test('tamanho do castelo pelos comandantes', () => {
+  assert.deepEqual([0, 19, 20, 299, 300, 5000].map(data.castleTier), [0, 0, 1, 1, 2, 2]);
+});
+
+await test('mais expostos usam o index oficial', () => {
+  // 79 does not exist: a neighbour list pointing at 80 must find castle 80, not the 80th row.
+  const list = [
+    C(78, 'Ezomyte', { adjacent: [80, 81], strength: 0.9 }),
+    C(80, 'Karui', { adjacent: [78], strength: 0.1, commanders: 500 }),
+    C(81, 'Maraketh', { adjacent: [78, 82], strength: 0.3, commanders: 0 }),
+    C(82, 'Ezomyte', { adjacent: [81], strength: 0.2 }),
+    C(83, 'Karui', { adjacent: [], strength: 0 }),
+  ];
+  assert.deepEqual(data.exposed(list, 'Ezomyte').map((c) => c.index), [82, 78]);
+  assert.equal(data.frontCount(list, 'Ezomyte'), 2);
+  assert.deepEqual(data.enemyNeighbours(list[0], data.indexMap(list)).map((c) => c.index), [80, 81]);
+});
+
+await test('melhor alvo: só inimigos vizinhos, pelo index oficial', () => {
+  // 79 does not exist: adjacency to 80 must find castle 80.
+  const list = [
+    C(78, 'Ezomyte', { adjacent: [80, 81] }),
+    C(80, 'Karui', { adjacent: [78], strength: 0.9, commanders: 400 }),
+    C(81, 'Maraketh', { adjacent: [78], strength: 0.1, commanders: 0 }),
+    C(83, 'Karui', { adjacent: [], strength: 0, commanders: 0 }),
+  ];
+  const best = data.bestTargets(list, 'Ezomyte');
+  assert.deepEqual(best.map((b) => b.castle.index), [81, 80]);
+  assert.deepEqual(best[0].from.map((c) => c.index), [78]);
+  assert.equal(best[0].join, null);
+  assert.equal(best[0].split, null);
+  assert.ok(Math.abs(best[0].score - (0.45 * 0.9 + 0.2 + 0.15 / 4)) < 1e-9);
+  assert.deepEqual(data.bestTargets(list, 'Ezomyte', 1).map((b) => b.castle.index), [81]);
+  assert.deepEqual(data.bestTargets([], 'Ezomyte'), []);
+});
+
+await test('melhor alvo: junta grupos seus e corta o inimigo', () => {
+  // Line 1-2-3-4-5: Ezomyte 1 and 5 (plus 6 next to 5), Karui 2, 3, 4. Taking 3 joins nothing but splits Karui in 2.
+  const list = [
+    C(1, 'Ezomyte', { adjacent: [2] }),
+    C(2, 'Karui', { adjacent: [1, 3] }),
+    C(3, 'Karui', { adjacent: [2, 4, 7] }),
+    C(4, 'Karui', { adjacent: [3, 5] }),
+    C(5, 'Ezomyte', { adjacent: [4, 6] }),
+    C(6, 'Ezomyte', { adjacent: [5] }),
+    C(7, 'Ezomyte', { adjacent: [3] }),
+  ];
+  const byId = new Map(data.bestTargets(list, 'Ezomyte', 10).map((b) => [b.castle.index, b]));
+  assert.deepEqual([...byId.keys()].sort(), [2, 3, 4]);
+  assert.deepEqual(byId.get(3).split, [1, 1]);
+  assert.equal(byId.get(3).join, null);
+  assert.equal(byId.get(2).split, null);
+  // A bridge between two of our groups: 10 joins group {1} with {11, 12}.
+  const bridge = [C(1, 'Ezomyte', { adjacent: [10] }), C(10, 'Karui', { adjacent: [1, 11] }), C(11, 'Ezomyte', { adjacent: [10, 12] }), C(12, 'Ezomyte', { adjacent: [11] })];
+  const b = data.bestTargets(bridge, 'Ezomyte')[0];
+  assert.equal(b.castle.index, 10);
+  assert.deepEqual(b.join, [2, 1]);
+  assert.equal(b.from.length, 2);
+  // Groups skip a castle when asked.
+  const g = data.factionGroups(list, 'Karui', 3);
+  assert.notEqual(g.get(2), g.get(4));
+  assert.equal(g.has(3), false);
+});
+
+await test('linha de 24 h: capturas por hora, só as da facção e dentro do dia', () => {
+  const now = Date.UTC(2026, 11, 17, 12, 0, 0);
+  const at = (h) => new Date(now - h * 3600e3).toISOString();
+  const list = [C(1, 'Karui', { captured: at(0.5) }), C(2, 'Karui', { captured: at(0.9) }), C(3, 'Karui', { captured: at(23.5) }), C(4, 'Karui', { captured: at(25) }), C(5, 'Ezomyte', { captured: at(1) }), C(6, 'Karui', { captured: 'lixo' })];
+  const b = data.captureBuckets(list, 'Karui', now);
+  assert.equal(b.length, 24);
+  assert.equal(b[23], 2);
+  assert.equal(b[0], 1);
+  assert.equal(b.reduce((x, y) => x + y, 0), 3);
+});
+
+await test('busca, facção padrão e lista de amigos', () => {
+  const list = [C(5, 'Karui', { account: 'Lobo#4004' }), C(48, 'Ezomyte', { account: 'Mar#8008' })];
+  assert.deepEqual(data.findCastles(list, '48').map((c) => c.index), [48]);
+  assert.deepEqual(data.findCastles(list, 'lobo').map((c) => c.index), [5]);
+  assert.deepEqual(data.findCastles(list, '  '), []);
+  const scores = [{ info: data.factionInfo('Maraketh') }];
+  assert.equal(data.defaultFaction('', [], scores), 'Maraketh');
+  assert.equal(data.defaultFaction('', [list[0]], scores), 'Karui');
+  assert.equal(data.defaultFaction('Ezomyte', [list[0]], scores), 'Ezomyte');
+  assert.deepEqual(data.addFollowed(['Ana#1234'], 'ana#1234').error, 'dupe');
+  assert.deepEqual(data.addFollowed([], 'me#1111', 'Me#1111'), { list: [], error: 'self' });
+  assert.deepEqual(data.addFollowed([], 'semnumero').error, 'bad');
+  assert.deepEqual(data.addFollowed([], ' Bia#2222 ').list, ['Bia#2222']);
+  assert.equal(data.addFollowed(Array.from({ length: 20 }, (_, i) => `P${i}#1234`), 'Zed#1234').error, 'full');
+});
+
+await test('mapa pintado: cada castelo tem lugar e território da própria facção', () => {
+  const list = [C(0, 'Ezomyte', { x: 0, y: 0 }), C(1, 'Karui', { x: 6, y: 0 }), C(2, 'Karui', { x: 7, y: 1 })];
+  const g = paint.paintGeo(list);
+  assert.equal(g.pos.size, 3);
+  assert.ok(g.dots[0].length > 0 && g.dots[2].length > 0 && g.dots[1].length === 0);
+  const again = paint.paintGeo(list);
+  assert.deepEqual(again.dots.map((d) => d.length), g.dots.map((d) => d.length));
+  assert.deepEqual(paint.paintGeo([]).dots, [[], [], []]);
 });
 
 console.log(errors ? `\n${errors} de ${checked} teste(s) falharam.` : `castelos: ${checked} testes OK`);
