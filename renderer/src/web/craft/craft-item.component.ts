@@ -4,14 +4,15 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { CraftCardComponent } from './craft-card.component';
 import { modText } from './craft-engine';
-import { CraftHistoryComponent } from './craft-history.component';
 import { CraftRevealComponent } from './craft-reveal.component';
 import { CraftState } from './craft.state';
+
+const MAX_REPEAT = 500;
 
 @Component({
   selector: 'app-craft-item',
   host: { style: 'display: contents' },
-  imports: [TPipe, IconComponent, CraftCardComponent, CraftRevealComponent, CraftHistoryComponent],
+  imports: [TPipe, IconComponent, CraftCardComponent, CraftRevealComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './craft-item.component.html',
   styleUrls: ['./shared.scss', './craft-item.component.scss'],
@@ -20,8 +21,11 @@ export class CraftItemComponent {
   protected readonly i18n = inject(I18n);
   protected readonly state = inject(CraftState);
 
-  protected setRepeat(v: string): void {
-    this.state.repeat.set(Math.max(1, Math.min(500, Math.round(Number(v)) || 1)));
+  protected setRepeat(field: HTMLInputElement): void {
+    const n = Math.max(1, Math.min(MAX_REPEAT, Math.round(Number(field.value)) || 1));
+    this.state.repeat.set(n);
+    // Same value as before (-5 -> 1 when it was 1) would leave the typed text in the field.
+    field.value = String(n);
   }
 
   protected async copyItem(): Promise<void> {
@@ -37,6 +41,7 @@ export class CraftItemComponent {
       lines.push('--------');
       for (const m of it.mods) lines.push(m.unrevealed ? '(unrevealed desecrated modifier)' : modText(m, 'en') + (m.fractured ? ' (fractured)' : ''));
     }
+    for (const flag of [it.sanctified && 'Sanctified', it.corrupted && 'Corrupted']) if (flag) lines.push('--------', flag);
     const ok = await bridge.clipboard.write(lines.join('\n')).catch(() => false);
     if (ok) this.state.say(this.i18n.t('craft.copied'), 'ok');
     else this.state.say(this.i18n.t('regex.copyFail'), 'err');

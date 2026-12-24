@@ -1,6 +1,8 @@
 // Usage: node dataParser/import-poe2db-craft.mjs [slug ...] (no arguments = every class; pages cached in dataParser/.cache-poe2db/)
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { downloadImage } from './lib/safe-download.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const cacheDir = path.join(import.meta.dirname, '.cache-poe2db');
@@ -29,9 +31,10 @@ export const CLASSES = [
   { slug: 'Two_Hand_Maces', group: 'weapon', kind: 'mace2' },
   { slug: 'Two_Hand_Swords', group: 'weapon', kind: 'sword2' },
   // Off-hand
-  { slug: 'Shields_str', group: 'offhand', kind: 'shield', attr: 'str' },
-  { slug: 'Shields_str_dex', group: 'offhand', kind: 'shield', attr: 'str_dex' },
-  { slug: 'Shields_str_int', group: 'offhand', kind: 'shield', attr: 'str_int' },
+  // Since 1.0 shields are three classes (Tower = STR, Targe = STR/DEX, Crest = STR/INT).
+  { slug: 'Tower_Shields', group: 'offhand', kind: 'shield' },
+  { slug: 'Targes', group: 'offhand', kind: 'shield' },
+  { slug: 'Crest_Shields', group: 'offhand', kind: 'shield' },
   { slug: 'Bucklers', group: 'offhand', kind: 'buckler' },
   { slug: 'Foci', group: 'offhand', kind: 'focus' },
   { slug: 'Quivers', group: 'offhand', kind: 'quiver' },
@@ -308,6 +311,7 @@ const SOURCES = [
   ['marksman', 'marksman'],
   ['decay', 'decay'],
   ['berserking', 'berserking'],
+  ['bloodmark', 'bloodmark'],
   ['breach_otherworldly', 'otherworldly'],
   ['breach_minion', 'genesis_minion'],
   ['breach_caster', 'genesis_caster'],
@@ -336,9 +340,9 @@ function sources(en, pt) {
 
 // Class pages are titled with the slug, so official names come from the app's name list.
 const NAMES_PT = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'names-pt.json'), 'utf8'));
-function classTitle({ slug, attr }) {
+function classTitle({ slug, attr }, ptHtml) {
   const en = (attr ? slug.slice(0, -(attr.length + 1)) : slug).replace(/_/g, ' ');
-  const pt = NAMES_PT.classes?.[en];
+  const pt = NAMES_PT.classes?.[en] ?? text(/<title>([^<]+?) - PoE2DB/.exec(ptHtml)?.[1] ?? '');
   if (!pt) throw new Error(`sem nome em português para a classe ${en}`);
   return { en, pt };
 }
@@ -352,14 +356,67 @@ async function localImage(url) {
     try {
       fs.mkdirSync(imgDir, { recursive: true });
       await sleep(150);
-      const res = await fetch(url, { headers: { 'User-Agent': UA } });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
-    } catch {
-      return url;
+      fs.writeFileSync(dest, await downloadImage(url, { hosts: ['poe2db.tw'], headers: { 'User-Agent': UA } }));
+    } catch (err) {
+      // The app only shows local pictures: a refused or failed one is left empty.
+      console.log(`imagem não baixada: ${err.message}`);
+      return '';
     }
   }
   return 'icons/bases/' + file;
+}
+
+// Craft of Exile has the 1.0 weights PoE2DB still lacks (it writes 1): only those rows are filled, matched by text, level and side.
+const COE_VERSION = '1.0.0.1';
+async function coeFile(name) {
+  const file = path.join(cacheDir, `coe_${COE_VERSION}_${name}.json`);
+  if (!fs.existsSync(file)) {
+    await sleep(1500);
+    const res = await fetch(`https://beta.craftofexile.com/json/poe2/${COE_VERSION}/${name === 'loc' ? 'localization/english' : 'data'}.json`, { headers: { 'User-Agent': UA } });
+    if (!res.ok) throw new Error(`Craft of Exile ${name}: HTTP ${res.status}`);
+    fs.writeFileSync(file, await res.text());
+  }
+  const raw = fs.readFileSync(file, 'utf8');
+  return JSON.parse(raw.slice(raw.search(/[[{]/)).replace(/;\s*$/, ''));
+}
+
+const normText = (t) =>
+  String(t)
+    .replace(/\[([^\]|]*)\|([^\]]*)\]/g, '$2')
+    .replace(/\[([^\]]*)\]/g, '$1')
+    .replace(/\((-?[\d.]+)[—–-](-?[\d.]+)\)/g, '#')
+    .replace(/\d+(?:\.\d+)?/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+let coe = null;
+async function coeWeights(cls, title) {
+  coe ??= Promise.all([coeFile('data'), coeFile('loc')]);
+  const [d, lang] = await coe;
+  const name = cls.attr ? `${title} (${cls.attr.toUpperCase().replace(/_/g, '/')})` : title;
+  const list = (x) => x.entries ?? x;
+  const c = list(d.classes).find((x) => lang[x.label] === name);
+  // Without the class every PoE2DB placeholder weight would be flagged as unknown.
+  if (!c) throw new Error(`classe ${name} não encontrada no Craft of Exile ${COE_VERSION}`);
+  const weights = d.classmods[c.id] ?? {};
+  const side = new Map(list(d.modgroups).map((g) => [g.id, g.type]));
+  const out = new Map();
+  for (const m of list(d.mods)) {
+    const w = weights[m.id];
+    if (!(w > 1)) continue;
+    // Two-value stats repeat the same line once per value.
+    const text = [...new Set(m.stats.map((st) => lang[st.label]))].join(' ');
+    const key = `${normText(text)}|${m.minlvl}|${side.get(m.group)}`;
+    // Two mods with the same line, level and side but other weights: no way to tell them apart, so neither is used.
+    out.set(key, out.has(key) && out.get(key) !== w ? null : w);
+  }
+  return out;
+}
+
+export function checkCraftData(data) {
+  if (!data?.mods?.length) throw new Error(`${data?.slug}: nenhum modificador lido, arquivo mantido como estava`);
+  if (!data.bases?.length) throw new Error(`${data.slug}: nenhuma base lida, arquivo mantido como estava`);
 }
 
 async function build(cls) {
@@ -375,8 +432,8 @@ async function build(cls) {
     attr: cls.attr ?? '',
     code: en.opt?.ItemClassesCode ?? '',
     // Jewel pages are one base each (Ruby, Time-Lost Ruby...): the base name is the title.
-    title: cls.group === 'jewel' && enBases[0] ? { en: enBases[0].name, pt: ptBases[0]?.name ?? enBases[0].name } : classTitle(cls),
-    bases: enBases.map((b, i) => ({ ...b, pt: ptBases[i]?.name ?? b.name, ptProps: ptBases[i]?.props ?? b.props, ptImplicit: ptBases[i]?.implicit ?? b.implicit })),
+    title: cls.group === 'jewel' && enBases[0] ? { en: enBases[0].name, pt: ptBases[0]?.name ?? enBases[0].name } : classTitle(cls, pt),
+    bases: enBases.map((b, i) => ({ ...b, pt: ptBases[i]?.name ?? b.name, ptProps: ptBases[i]?.props ?? b.props, ptImplicit: ptBases[i]?.implicit ?? b.implicit })).filter((b) => !/^\[DNT/.test(b.name)),
     mods: zip(en.normal ?? [], br.normal ?? [], 'normal', (r) => Number(r.DropChance) > 0 && ['1', '2'].includes(String(r.ModGenerationTypeID))),
     essences: [],
     alloys: [],
@@ -384,6 +441,18 @@ async function build(cls) {
     sockets: socketRows(en.socketable ?? [], br.socketable ?? []),
     sources: sources(en, br),
   };
+  const coeW = await coeWeights(cls, data.title.en);
+  let filled = 0;
+  for (const r of data.mods) {
+    // PoE2DB shows 1 when it has no real weight; no real weight in the data is that low.
+    if (r.w > 1) continue;
+    const w = coeW.get(`${normText(r.en)}|${r.lvl}|${r.gen}`);
+    if (w) {
+      r.w = w;
+      delete r.unk;
+      filled++;
+    } else r.unk = true;
+  }
   // A class with no real weight at all rolls every modifier evenly: nothing to flag there.
   if (!data.mods.some((r) => r.w > 1)) for (const r of data.mods) delete r.unk;
   const ess = zip([...(en.essence ?? []), ...(en.perfect_essence ?? [])], [...(br.essence ?? []), ...(br.perfect_essence ?? [])], 'essence');
@@ -391,26 +460,33 @@ async function build(cls) {
   data.alloys = ess.filter((r) => r.alloy);
   data.sockets = [...data.sockets, ...(await missingAugments(cls.kind, data.sockets))];
   for (const b of data.bases) b.img = await localImage(b.img);
+  checkCraftData(data);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, `${cls.slug}.json`), JSON.stringify(data));
-  console.log(`${cls.slug}: ${data.bases.length} bases, ${data.mods.length} tiers, ${data.essences.length} essências, ${data.desecrated.length} profanados, ${data.sockets.length} augments`);
+  console.log(`${cls.slug}: ${data.bases.length} bases, ${data.mods.length} tiers (${filled} pesos do Craft of Exile, ${data.mods.filter((r) => r.unk).length} sem peso), ${data.essences.length} essências, ${data.desecrated.length} profanados, ${data.sockets.length} augments`);
   return { slug: cls.slug, group: cls.group, kind: cls.kind, attr: cls.attr ?? '', title: data.title, bases: data.bases.length };
 }
 
-const want = process.argv.slice(2);
-const list = want.length ? CLASSES.filter((c) => want.includes(c.slug)) : CLASSES;
-const index = [];
-const failed = [];
-for (const c of list) {
-  try {
-    index.push(await build(c));
-  } catch (e) {
-    failed.push(c.slug);
-    console.log(`ERRO ${c.slug}: ${e.message}`);
+async function main() {
+  const want = process.argv.slice(2);
+  const list = want.length ? CLASSES.filter((c) => want.includes(c.slug)) : CLASSES;
+  const index = [];
+  const failed = [];
+  for (const c of list) {
+    try {
+      index.push(await build(c));
+    } catch (e) {
+      failed.push(c.slug);
+      console.log(`ERRO ${c.slug}: ${e.message}`);
+    }
   }
+  // A class that failed would vanish from the Craft tab: keep the old index instead.
+  if (failed.length) {
+    console.log(`index.json não foi regravado (falharam: ${failed.join(', ')})`);
+    process.exitCode = 1;
+  } else if (!want.length) fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ source: 'poe2db.tw', generated: new Date().toISOString().slice(0, 10), classes: index }));
 }
-// A class that failed would vanish from the Craft tab: keep the old index instead.
-if (failed.length) {
-  console.log(`index.json não foi regravado (falharam: ${failed.join(', ')})`);
-  process.exitCode = 1;
-} else if (!want.length) fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ source: 'poe2db.tw', generated: new Date().toISOString().slice(0, 10), classes: index }));
+
+// Importable without running, for checkCraftData.
+const real = (p) => fs.realpathSync.native(p).toLowerCase();
+if (process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1])) await main();

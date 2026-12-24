@@ -10,7 +10,6 @@ const {
   discoverPobInstallations,
   validatePobPath,
 } = require('./pob-discovery.cjs');
-const { importPobCode } = require('./pob-import.cjs');
 const { ItemEvaluationCache, evaluateItem, normalizeMetrics } = require('./pob-evaluator.cjs');
 const {
   handleTraderDetectSlot,
@@ -26,11 +25,20 @@ function normalizeContext(value) {
   return ctx === 'BOSS' ? 'BOSS' : 'MAP';
 }
 
+const MAX_BUILD_FILE_BYTES = 32 * 1024 * 1024;
+
 function fileRevisionToken(filePath) {
-  const buf = fs.readFileSync(filePath);
   const st = fs.statSync(filePath);
+  if (st.size > MAX_BUILD_FILE_BYTES) throw new Error('build file too large');
+  const buf = fs.readFileSync(filePath);
   const sha = crypto.createHash('sha256').update(buf).digest('hex');
   return `${sha}:${Math.trunc(st.mtimeMs)}:${st.size}`;
+}
+
+function selectSets(host, { loadout, item_set, tree_set }) {
+  if (loadout) host.dispatchBridge('set_active_loadout', { name: String(loadout) });
+  if (item_set) host.dispatchBridge('set_active_item_set', { item_set_id: String(item_set) });
+  if (tree_set) host.dispatchBridge('set_active_tree_set', { tree_set_id: String(tree_set) });
 }
 
 class HostState {
@@ -73,6 +81,7 @@ class HostState {
   ensureHost(pobPath = '') {
     let candidate = String(pobPath || this.pobPath || '').trim();
     if (!candidate) {
+      // Without a trust gate (tests, CLI); the app pins pob_path in PobWorker.request first.
       candidate = detectCommonPobInstallation();
       if (!candidate) {
         throw new PobError(
@@ -129,6 +138,9 @@ class HostState {
     const revToken = fileRevisionToken(resolvedBuild);
     const host = this.ensureHost(pob_path);
     const prevIdentity = `${this.buildPath}|${this.buildRevision}|${this.context}|${this.itemSet}|${this.treeSet}|${this.loadout}`;
+    // Lua keeps the last active set when it reuses a build, so going back to the default needs a fresh parse.
+    const selectionCleared = (this.itemSet && !item_set) || (this.treeSet && !tree_set) || (this.loadout && !loadout);
+    if (selectionCleared) host.dispatchBridge('unload_build', {});
 
     let info = host.dispatchBridge('load_build', {
       path: resolvedBuild,
@@ -137,16 +149,16 @@ class HostState {
     });
     const reloaded = !!info?.reloaded;
 
-    if (loadout) {
-      host.dispatchBridge('set_active_loadout', { name: String(loadout) });
-    }
-    if (item_set) {
-      host.dispatchBridge('set_active_item_set', { item_set_id: String(item_set) });
-    }
-    if (tree_set) {
-      host.dispatchBridge('set_active_tree_set', { tree_set_id: String(tree_set) });
-    }
     if (loadout || item_set || tree_set) {
+      try {
+        selectSets(host, { loadout, item_set, tree_set });
+      } catch (err) {
+        if (err?.code !== 'CALC_FAILED') throw err;
+        // PoB2 0.27 fails when it goes from some item sets straight to another; from a fresh load the same set works.
+        host.dispatchBridge('unload_build', {});
+        host.dispatchBridge('load_build', { path: resolvedBuild, context: normCtx, revision: revToken });
+        selectSets(host, { loadout, item_set, tree_set });
+      }
       info = host.dispatchBridge('get_build_info', {});
     }
 
@@ -221,10 +233,6 @@ const HANDLERS = {
     };
   },
 
-  async import_pob_code(_state, params) {
-    return importPobCode(params?.input, params?.dest_path);
-  },
-
   load_build(state, params) {
     return state.loadBuild({
       pob_path: params?.pob_path,
@@ -234,13 +242,6 @@ const HANDLERS = {
       tree_set: params?.tree_set || '',
       loadout: params?.loadout || '',
     });
-  },
-
-  list_presets(state) {
-    if (!state.host || !state.buildPath) {
-      throw new PobError('NO_BUILD_LOADED', 'Load a PoB2 build before listing presets.');
-    }
-    return { ...state._collectPresets(state.host), context: state.context };
   },
 
   set_preset(state, params) {
@@ -311,7 +312,8 @@ function attachPobLines(host, result, itemRaw) {
       const reply = host.dispatchTrader('compare_lines', { slot_name: entry.pob_slot, item_raw: itemRaw });
       pres.pob_lines = Array.isArray(reply?.lines) ? reply.lines : [];
     } catch {
-      pres.pob_lines = [];
+      // Left unset so the cached result retries next time instead of keeping an empty list.
+      delete pres.pob_lines;
     }
   }
 }

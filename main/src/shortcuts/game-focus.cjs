@@ -44,6 +44,18 @@ const noticeWindow = require('../windowing/notice-window.cjs');
 // --- slot: live ---
 const liveWindow = require('../windowing/live-window.cjs');
 
+// --- slot: castles ---
+const castlesWindow = require('../windowing/castles-window.cjs');
+
+// --- slot: treq ---
+const requestsWindow = require('../windowing/requests-window.cjs');
+
+// --- slot: whiteboard ---
+const whiteboardWindow = require('../windowing/whiteboard-window.cjs');
+
+// --- slot: rewards ---
+const rewardsWindow = require('../rewards-scan/rewards-window.cjs');
+
 const widgets = require('../windowing/widgets.cjs');
 const { showOverlay, hideOverlay } = require('../windowing/overlay-show.cjs');
 
@@ -148,6 +160,7 @@ let hotkeySeenAt = 0;
 function setGameElevated(value) {
   if (value === gameElevated) return;
   gameElevated = value;
+  shared.gameElevated = value;
   dlog('jogo como administrador', { elevado: value });
 }
 
@@ -290,6 +303,18 @@ function pollEnv() {
 
   // --- slot: live ---
   if (!process.env.GDE_SNAPSHOT_DIR) liveWindow.setLiveGameFocus(!!fg.poeFocused);
+
+  // --- slot: castles ---
+  if (!process.env.GDE_SNAPSHOT_DIR) castlesWindow.setCastlesGameFocus(!!fg.poeFocused);
+
+  // --- slot: treq ---
+  if (!process.env.GDE_SNAPSHOT_DIR) requestsWindow.setRequestsGameFocus(!!fg.poeFocused);
+
+  // --- slot: whiteboard ---
+  if (!process.env.GDE_SNAPSHOT_DIR) whiteboardWindow.setWhiteboardGameFocus(!!fg.poeFocused);
+
+  // --- slot: rewards ---
+  if (rewardsWindow.isRewardsOpen() && !fg.poeFocused && !process.env.GDE_SNAPSHOT_DIR) rewardsWindow.hideRewards();
 
   updateGameElevated(fg);
   updateGameMissing(fg);

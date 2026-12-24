@@ -4,7 +4,7 @@ const { isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { DRAG_MS, PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
-const { hudSize, savedHudWidth, applyZoom } = require('./zoom.cjs');
+const { hudSize, savedHudWidth, applyZoom, kindZoom } = require('./zoom.cjs');
 const layoutWindow = require('./layout-window.cjs');
 const overlays = require('./overlays.cjs');
 
@@ -19,6 +19,17 @@ function defaultHudPosition() {
 function clampHudX(x, width, near) {
   const area = screen.getDisplayMatching(near).workArea;
   return Math.max(area.x, Math.min(x, area.x + area.width - width));
+}
+
+// Design px of the shortest panel and bar.
+const HUD_DRAWN = { panel: 125, bar: 103 };
+
+// The whole screen, taskbar included: the HUD may sit over it. The empty part above what is drawn may leave the screen.
+function clampHudY(y, height, near) {
+  const { bounds } = screen.getDisplayMatching(near);
+  const drawn = shared.config?.hud?.layout === 'bar' ? HUD_DRAWN.bar : HUD_DRAWN.panel;
+  const empty = Math.max(0, height - Math.round(drawn * kindZoom('hud')));
+  return Math.max(bounds.y - empty, Math.min(y, bounds.y + bounds.height - height));
 }
 
 function saveHudPosition() {
@@ -36,7 +47,8 @@ function createHudWindow() {
     // Keeps the center when the width changed (new bar width).
     const savedW = savedHudWidth(shared.config.hud);
     if (savedW !== hudSize().width) pos = { x: pos.x + Math.round((savedW - hudSize().width) / 2), y: pos.y };
-    pos = { x: clampHudX(pos.x, hudSize().width, { ...pos, ...hudSize() }), y: pos.y };
+    const near = { ...pos, ...hudSize() };
+    pos = { x: clampHudX(pos.x, near.width, near), y: clampHudY(pos.y, near.height, near) };
   }
   shared.hudWin = new BrowserWindow({
     ...hudSize(),

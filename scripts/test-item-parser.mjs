@@ -69,6 +69,13 @@ test('Breach Ring: cabeçalho, requisitos, ilvl e os 6 mods com tier e nome', ()
   assert.deepEqual([it.prefixes, it.suffixes, it.maxAffixes, it.advanced, it.corrupted], [2, 3, 3, true, false]);
 });
 
+test('Ventor\'s Gamble: faixas que cruzam o zero ("-29(-40-+40)", "25(25--25)") viram valor, mínimo e máximo', () => {
+  const it = parseItem(byName('items/ventors-gamble-foil-reduced.txt'));
+  const vals = it.mods.flatMap((m) => m.lines.flatMap((l) => l.filter((p) => p.value !== undefined).map((p) => [p.value, p.min, p.max])));
+  assert.deepEqual(vals, [[15, 6, 15], [12, 0, 80], [5, 0, 20], [25, 25, -25], [3, -40, 40], [-9, -40, 40], [-29, -40, 40]]);
+  assert.ok(it.mods.every((m) => m.roll === undefined || Number.isFinite(m.roll)), 'qualidade do roll NaN');
+});
+
 test('Breach Ring: valores, faixas e qualidade do roll', () => {
   const it = parseItem(byName('items/breach-ring.txt'));
   const adds = it.mods[1].lines[0];
@@ -161,13 +168,13 @@ test('modifiersPage: página do PoE2DB por classe e base', () => {
   assert.equal(modifiersPage({ ...parseItem(byName('items/breach-ring.txt')), itemClass: '  ' }), '');
 });
 
-test('scaleParts: arredonda como o jogo, mantém o "+" e escala números do texto', () => {
+test('scaleParts: corta a fração como o jogo, mantém o "+" e escala números do texto', () => {
   const parts = [{ text: '+' }, { value: 28, min: 24, max: 30, shown: '+28' }, { text: ' to Spirit' }];
   scaleParts(parts, 40);
-  assert.deepEqual(parts[1], { value: 39, min: 34, max: 42, shown: '+39' });
+  assert.deepEqual(parts[1], { value: 39, min: 33, max: 42, shown: '+39' });
   const dec = [{ value: 4.88, min: 4.41, max: 5, shown: '4.88' }];
   scaleParts(dec, 20);
-  assert.deepEqual(dec[0], { value: 5.86, min: 5.29, max: 6, shown: '5.86' });
+  assert.deepEqual(dec[0], { value: 5.85, min: 5.29, max: 6, shown: '5.85' });
   const neg = [{ value: -50, min: -50, max: -50, shown: '-50' }];
   scaleParts(neg, 10);
   assert.equal(neg[0].value, -55);
@@ -177,6 +184,26 @@ test('scaleParts: arredonda como o jogo, mantém o "+" e escala números do text
   const zero = [{ value: 7, min: 5, max: 9, shown: '7' }];
   scaleParts(zero, 0);
   assert.equal(zero[0].value, 7);
+});
+
+test('qualidade: Fireflower com 20% mostra +3 e 94, como na tela do jogo', () => {
+  const it = parseItem(`Item Class: Amulets
+Rarity: Unique
+Fireflower
+Solar Amulet
+--------
+Quality (Fire Modifiers): +20% (augmented)
+--------
+Item Level: 79
+--------
+{ Unique Modifier — Elemental, Fire, Gem — 20% Increased }
++3(1-4) to Level of all Fire Skills
+{ Unique Modifier — Damage, Elemental, Fire — 20% Increased }
+Take 79(100) Fire Damage when you Ignite an Enemy`);
+  assert.deepEqual(modTexts(it).flat(), ['+3 to Level of all Fire Skills', 'Take 94 Fire Damage when you Ignite an Enemy']);
+  const exact = [{ value: 55, shown: '55' }, { value: 35, shown: '35' }];
+  scaleParts(exact, 20);
+  assert.deepEqual(exact.map((p) => p.value), [66, 42]);
 });
 
 // ---------- not an item / broken text ----------
@@ -349,6 +376,97 @@ if (!translate) {
     assert.equal(info.danger, 3);
   });
 
+  // itens-pt-21-12: two bows, a waystone and a unique mace copied on the Portuguese client (21/12/2026).
+  test('arco PT com "Sufixo Profanado" (não revelado): implícito traduzido e o mod contado como escondido', () => {
+    const it = parseItem(translate(byName('itens-pt-21-12#1')));
+    assert.deepEqual([it.itemClass, it.rarity, it.name, it.base, it.itemLevel, it.levelReq], ['Bows', 'Rare', 'Brisa Mágoa', 'Obliterator Bow', 80, 78]);
+    assert.deepEqual(it.attrs, [{ label: 'Dex', value: '163' }]);
+    assert.deepEqual(it.properties.map((p) => p.label), ['Physical Damage', 'Fire Damage', 'Critical Hit Chance', 'Attacks per Second']);
+    assert.deepEqual(modTexts(it)[0], ['Bow Rain Skills fire 50% increased number of Projectiles']);
+    assert.deepEqual(it.mods.map((m) => m.tier), [undefined, 3, 2, 3, 2, undefined]);
+    assert.deepEqual(it.mods.map((m) => m.name), [undefined, 'Estourador', 'Subjugante', 'do Leopardo', 'da Glória', 'do Ocultamento']);
+    assert.equal(it.veiled, 1);
+    assert.ok(!it.mods.some((m) => m.lines.some((l) => /Profanad|Desecrated/.test(lineOf(l)))), 'linha "Sufixo Profanado" virou mod');
+    assert.deepEqual([it.prefixes, it.suffixes], [2, 3]);
+  });
+
+  test('arco PT com runa, "Profanado:" e "Criou Modificador": origem, tier e linhas', () => {
+    const it = parseItem(translate(byName('itens-pt-21-12#2')));
+    assert.deepEqual([it.base, it.quality, it.sockets, it.itemLevel], ['Warmonger Bow', 20, 'S S', 81]);
+    assert.deepEqual(it.mods.map((m) => `${m.kind}/${m.origin ?? ''}/${m.tier ?? ''}`), ['rune//', 'prefix//2', 'prefix//3', 'prefix//3', 'suffix//2', 'suffix/desecrated/1', 'suffix/crafted/1']);
+    assert.deepEqual(modTexts(it)[5], ['14% increased Attack Speed', 'Companions have 18% increased Attack Speed']);
+    assert.deepEqual(modTexts(it)[6], ['+2 to Level of all Attack Skills']);
+    assert.equal(it.veiled, undefined);
+  });
+
+  test('pedra-guia PT (a mesma Nightmare Expedition do inglês): mesmas propriedades, mods e ids', () => {
+    const a = parseItem(translate(byName('itens-pt-21-12#3')));
+    const b = parseItem(fs.readFileSync(path.join(root, 'scripts', 'fixtures', 'waystones-log-en.txt'), 'utf8').replace(/\r/g, '').split(/^=====\s*$/m).map((s) => s.trim()).find((s) => s.includes('\nNightmare Expedition\n')));
+    assert.deepEqual(a.properties, b.properties);
+    assert.deepEqual([a.base, a.itemLevel, a.corrupted], [b.base, b.itemLevel, b.corrupted]);
+    assert.deepEqual(a.mods.map((m) => m.tier), b.mods.map((m) => m.tier));
+    const ia = parseMap(a, defs, () => 1, () => false);
+    const ib = parseMap(b, defs, () => 1, () => false);
+    assert.deepEqual(ia.unknown, []);
+    assert.deepEqual(ia.mods.map((m) => m.id).sort(), ib.mods.map((m) => m.id).sort());
+    assert.deepEqual(ia.summary, ib.summary);
+  });
+
+  test('único PT (Caçada ao Javali): nome e base do site, "Valor não escalável" e nota fora dos mods', () => {
+    const it = parseItem(translate(byName('itens-pt-21-12#4')));
+    assert.deepEqual([it.itemClass, it.rarity, it.name, it.base, it.itemLevel], ['Two Hand Maces', 'Unique', 'Hoghunt', 'Felled Greatclub', 51]);
+    assert.deepEqual(modTexts(it).flat(), ['Adds 16 to 25 Physical Damage', '+15% to Critical Hit Chance', '10% reduced Attack Speed', '+10 to Strength', 'Maim on Critical Hit']);
+    assert.ok(it.mods.every((m) => m.kind === 'unique'));
+  });
+
+  test('pedras-guia PT: linha que o jogo já manda em inglês ("Monsters have ...% chance to Poison on Hit") não conta como sem tradução', () => {
+    for (const n of ['itens-pt-21-12#5', 'itens-pt-21-12#8']) {
+      const f = byName(n);
+      assert.equal(untranslatedMods(f, translate(f)), 0, n);
+      const info = parseMap(parseItem(translate(f)), defs, () => 1, () => false);
+      assert.deepEqual(info.unknown, [], n);
+    }
+    const it = parseItem(translate(byName('itens-pt-21-12#5')));
+    assert.equal(it.name, 'Pedra  Desolada');
+    assert.ok(modTexts(it).flat().includes('Monsters have 28% chance to Poison on Hit'));
+  });
+
+  // The English site text has no sign ("#% more Monster Life"), so the "+" the Portuguese client writes stays; the value is the same.
+  test('pedra-guia PT com "ㅤ": vida de monstro, maldições e resistências com o valor do inglês', () => {
+    assert.ok(modTexts(parseItem(translate(byName('itens-pt-21-12#3')))).flat().includes('+21% more Monster Life'));
+    const lines = modTexts(parseItem(translate(byName('itens-pt-21-12#8')))).flat();
+    assert.ok(lines.includes('47% less effect of Curses on Monsters'), lines.join(' | '));
+    assert.ok(lines.includes('+31% Monster Elemental Resistances'), lines.join(' | '));
+  });
+
+  test('tábuas de Ritual PT: implícito "Adiciona Altares Ritualísticos" e ouro "(Pilhas de ouro)" traduzidos', () => {
+    for (const n of ['itens-pt-21-12#6', 'itens-pt-21-12#7']) {
+      const f = byName(n);
+      assert.equal(untranslatedMods(f, translate(f)), 0, n);
+      const it = parseItem(translate(f));
+      assert.equal(modTexts(it)[0][0], 'Adds Ritual Altars to a Map', n);
+    }
+    assert.ok(modTexts(parseItem(translate(byName('itens-pt-21-12#6')))).flat().includes('32% increased Gold found in Map (Gold Piles)'));
+  });
+
+  test('único PT com "Você não pode usar este item": nome e base traduzidos', () => {
+    const it = parseItem(translate(byName('itens-pt-21-12#9')));
+    assert.deepEqual([it.rarity, it.name, it.base], ['Unique', 'The Flame of Hope', 'Tribal Bow']);
+  });
+
+  test('Pragmatismo PT: "+3 espaços de patuá" traduzido', () => {
+    const f = byName('itens-pt-21-12#10');
+    assert.equal(untranslatedMods(f, translate(f)), 0);
+    assert.ok(modTexts(parseItem(translate(f))).flat().includes('+3 Charm Slot (Global)'));
+  });
+
+  test('mágicos PT: base da lista do trade ("Espada Longa Ornada") e moeda de Prospero ("Moeda" → Coin)', () => {
+    const sword = parseItem(translate(byName('itens-pt-21-12#11')));
+    assert.deepEqual([sword.itemClass, sword.base], ['Two Hand Swords', 'Ornate Longsword']);
+    const coin = parseItem(translate(byName('itens-pt-21-12#12')));
+    assert.deepEqual([coin.itemClass, coin.rarity, coin.base], ['Coin', 'Magic', "Prospero's Coin"]);
+  });
+
   test('mesmo item nos dois idiomas: arco e Headhunter com as mesmas linhas de mod', () => {
     for (const [p, e] of [
       ['itens-pt#12', 'items/headhunter.txt'],
@@ -417,6 +535,29 @@ test('sintético: lembrete entre parênteses em várias linhas não vira mod (EE
   assert.deepEqual(modTexts(adv), [['+20 to Strength', '+10 to Dexterity']]);
   const plain = parseItem(head + '+20 to Strength\n(Strength gives 5 more Life\nand more Damage)\n+10 to Dexterity');
   assert.deepEqual(modTexts(plain), [['+20 to Strength'], ['+10 to Dexterity']]);
+});
+
+// Tests of 21/12/2026: a waystone copied with plain Ctrl+C (no "{ }" headers) lost every mod when one line had no number.
+test('cópia simples de pedra-guia: linha sem número não descarta o bloco de mods; texto de uso continua fora', () => {
+  const it = parseItem([
+    'Item Class: Waystones', 'Rarity: Rare', 'Haunted Crosscut', 'Waystone (Tier 15)', '--------', 'Waystone Tier: 15', '--------', 'Item Level: 79', '--------',
+    '47% less effect of Curses on Monsters', 'Monsters are Evasive', 'Area has patches of Chilled Ground', 'Players gain 33% reduced Flask Charges',
+    '--------', 'Can be used in a personal Map Device.',
+  ].join('\n'));
+  assert.deepEqual(modTexts(it).flat(), ['47% less effect of Curses on Monsters', 'Monsters are Evasive', 'Area has patches of Chilled Ground', 'Players gain 33% reduced Flask Charges']);
+  // Uniques keep the old rule: their flavour text has no numbers but a section with one could be lore.
+  const uniq = parseItem('Item Class: Rings\nRarity: Unique\nTest\nGold Ring\n--------\nItem Level: 80\n--------\n+20 to Strength\n--------\nIn the year 300,\nthe ring was lost.');
+  assert.deepEqual(modTexts(uniq), [['+20 to Strength']]);
+});
+
+test('mods não revelados ("Desecrated Prefix/Suffix", texto real do Heart of the Well): contados, sem virar linha de mod', () => {
+  const it = parseItem(byName('items/heart-of-the-well-unrevealed.txt'));
+  assert.equal(it.veiled, 4);
+  assert.deepEqual(it.mods.flatMap((m) => m.lines), []);
+  assert.deepEqual([it.prefixes, it.suffixes], [2, 2]);
+  const plain = parseItem(byName('items/heart-of-the-well-unrevealed.txt').replace(/^\{.*\}\n/gm, ''));
+  assert.equal(plain.veiled, 4);
+  assert.equal(parseItem(byName('items/breach-ring.txt')).veiled, undefined);
 });
 
 done();

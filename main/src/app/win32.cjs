@@ -2,6 +2,8 @@
 // Reads only class/title of the foreground window (exe name as a last resort); no memory reads or injection.
 // Keys are sent only from ONE player action and only with PoE2 focused.
 
+const { isValidGameTitle } = require('./security.cjs');
+
 let api = null;
 
 function load() {
@@ -85,6 +87,18 @@ function kb(a, vk, flags) {
   a.keybd_event(vk, scan, flags, 0);
 }
 
+// An Alt let go with no other key seen since it went down (the hotkey's letter never reaches the game) opens the
+// window menu, which swallows the Ctrl+C sent next. An unassigned key tapped first prevents it (same as AutoHotkey).
+const VK_ALT = 0x12;
+const VK_MENU_MASK = 0xe8;
+function liftKey(a, vk) {
+  if (vk === VK_ALT && isKeyDown(VK_ALT)) {
+    kb(a, VK_MENU_MASK, 0);
+    kb(a, VK_MENU_MASK, 0x0002);
+  }
+  kb(a, vk, 0x0002);
+}
+
 function readWide(fn, hwnd) {
   const buf = new Uint16Array(256);
   const len = fn(hwnd, buf, buf.length);
@@ -93,23 +107,37 @@ function readWide(fn, hwnd) {
 
 let extraTitle = '';
 function setExtraTitle(text) {
-  extraTitle = String(text || '').trim().toLowerCase();
+  extraTitle = isValidGameTitle(text) ? text.trim().toLowerCase() : '';
+}
+
+// The Guide's own windows never count as the game, whatever title the player typed.
+function ownWindow(a, hwnd) {
+  try {
+    const pid = [0];
+    a.GetWindowThreadProcessId(hwnd, pid);
+    return pid[0] === process.pid;
+  } catch {
+    return false;
+  }
 }
 
 // Browser and chat windows whose title may name the game.
 const BROWSER_TITLE = /(google chrome|microsoft.{0,2}edge|mozilla firefox|brave|opera|vivaldi|chromium|\barc\b|youtube|twitch|discord|reddit|\bpáginas?\b|\bpages?\b)/i;
 
+// Editors and note apps showing a file named after the game ("Path of Exile 2 build.md - Visual Studio Code").
+const DOCUMENT_TITLE = /\.[a-z0-9]{1,5}\b|\s[-–—]\s*(visual studio|code|word|excel|powerpoint|obsidian|notion|onenote|notepad|sublime|libreoffice|google docs)\b/i;
+
 // Explorer opened on the game folder (also named "Path of Exile 2") and text editors are never the game.
 const NOT_GAME_CLASS = /^(CabinetWClass|ExploreWClass|Notepad|Notepad\+\+|#32770)$/;
 
-function matchGame(className, title) {
+function matchGame(className, title, isOwn = () => false) {
   const t = String(title || '');
   const isPoeClass = className === 'POEWindowClass';
   if (isPoeClass && /path of exile 2/i.test(t)) return 'classe+título';
   if (NOT_GAME_CLASS.test(String(className || ''))) return '';
-  if (extraTitle && t.toLowerCase().includes(extraTitle) && !BROWSER_TITLE.test(t)) return 'título do jogador';
+  if (extraTitle && t.toLowerCase().includes(extraTitle) && !BROWSER_TITLE.test(t) && !isOwn()) return 'título do jogador';
   // A browser tab with the game name in its title is not the game (the real title is short, no browser brand).
-  if (/^path of exile 2\b/i.test(t.trim()) && t.length <= 60 && !BROWSER_TITLE.test(t)) return 'só título';
+  if (/^path of exile 2\b/i.test(t.trim()) && t.length <= 60 && !BROWSER_TITLE.test(t) && !DOCUMENT_TITLE.test(t)) return 'só título';
   // PoE class with an unexpected title (e.g. translated or empty). PoE1 is called just "Path of Exile".
   if (isPoeClass && !/^path of exile\s*$/i.test(t.trim())) return 'só classe';
   return '';
@@ -274,7 +302,7 @@ function gameClientRect() {
     const fg = a.GetForegroundWindow();
     const fgClass = fg ? readWide(a.GetClassNameW, fg) : '';
     const fgTitle = fg ? readWide(a.GetWindowTextW, fg) : '';
-    const fgIsGame = !!fg && !!(matchGame(fgClass, fgTitle) || matchByExe(a, fg, fgClass, fgTitle));
+    const fgIsGame = !!fg && !!(matchGame(fgClass, fgTitle, () => ownWindow(a, fg)) || matchByExe(a, fg, fgClass, fgTitle));
     const hwnd = fgIsGame ? fg : a.FindWindowW('POEWindowClass', null);
     if (!hwnd || a.IsIconic(hwnd)) return null;
     const rect = {};
@@ -298,7 +326,7 @@ function foregroundInfo() {
     if (!hwnd) return { available: true, poeFocused: false, title: '', className: '' };
     const className = readWide(a.GetClassNameW, hwnd);
     const title = readWide(a.GetWindowTextW, hwnd);
-    const via = matchGame(className, title) || matchByExe(a, hwnd, className, title);
+    const via = matchGame(className, title, () => ownWindow(a, hwnd)) || matchByExe(a, hwnd, className, title);
     return { available: true, poeFocused: !!via, via: via || '', title, className };
   } catch {
     return { available: true, poeFocused: false, title: '', className: '' };
@@ -363,23 +391,45 @@ function modifiersOf(accelerator) {
 
 const MOD_NAME = { 0x10: 'shift', 0x11: 'ctrl', 0x12: 'alt' };
 
-// keepMods (the hold-to-keep price check): only the letter is lifted and the player's Ctrl stays
-// down. Otherwise (locked price check) every key of the hotkey is lifted, Alt included, and a clean Ctrl+C is sent.
-// `report` gets the modifiers still down at the copy and whether Ctrl was pressed by the app (debug log).
-function copyItemForPrice(accelerator, keepMods, report) {
+// Left/right modifiers down at the press, for the debug log (which side the player used).
+const SIDE_KEYS = { 0xa0: 'shiftE', 0xa1: 'shiftD', 0xa2: 'ctrlE', 0xa3: 'ctrlD', 0xa4: 'altE', 0xa5: 'altD' };
+function sideKeysDown() {
+  return Object.keys(SIDE_KEYS).filter((vk) => isKeyDown(Number(vk))).map((vk) => SIDE_KEYS[vk]);
+}
+
+// Alt held long enough (keys pressed one at a time) switches the game's item tooltip; letting it go redraws the
+// tooltip and a Ctrl+C in that same instant copied nothing. The copy waits a few game frames, low fps included.
+const MOD_SETTLE_MS = 100;
+
+// keepMods (the hold-to-keep price check): only the letter is lifted. Otherwise (locked price check) Alt and Shift
+// are lifted too; the player's Ctrl always stays down, it is part of the Ctrl+C.
+// `report` gets the side keys down at the press, the modifiers still down at the copy and whether Ctrl was pressed
+// by the app (debug log); canSend is asked again after the wait.
+function copyItemForPrice(accelerator, keepMods, report, canSend = () => true) {
   const a = load();
   if (!a) return false;
   const vks = String(accelerator || '').split('+').map((x) => vkOf(x)).filter(Boolean);
-  const lift = keepMods ? vks.filter((vk) => !MOD_NAME[vk]) : [...vks].reverse();
-  for (const vk of lift) kb(a, vk, 0x0002);
-  const held = [VK_SHIFT, VK_CTRL, 0x12].filter((vk) => isKeyDown(vk)).map((vk) => MOD_NAME[vk]);
-  const pressedCtrl = tapCtrlC(a);
-  report?.({ held, pressedCtrl });
+  const atPress = sideKeysDown();
+  const lift = vks.filter((vk) => vk !== VK_CTRL && (!keepMods || !MOD_NAME[vk])).reverse();
+  for (const vk of lift) liftKey(a, vk);
+  const send = () => {
+    try {
+      if (!canSend()) return report?.({ atPress, cancelled: true });
+      const held = [VK_SHIFT, VK_CTRL, VK_ALT].filter((vk) => isKeyDown(vk)).map((vk) => MOD_NAME[vk]);
+      const pressedCtrl = tapCtrlC(a);
+      report?.({ atPress, held, pressedCtrl });
+    } catch (err) {
+      // Runs from a timer: a throw here would reach the main process uncaught.
+      report?.({ atPress, cancelled: true, error: String(err?.message || err) });
+    }
+  };
+  if (lift.some((vk) => MOD_NAME[vk])) setTimeout(send, MOD_SETTLE_MS);
+  else send();
   return true;
 }
 
 // Hotkeys with Shift (Ctrl+Shift+C): while the chord is held the game did not copy. The copy waits until the player lets go
-// of the letter, then lifts the hotkey's remaining keys and sends one clean Ctrl+C.
+// of the letter, then lifts the hotkey's remaining keys and, after MOD_SETTLE_MS, sends one clean Ctrl+C.
 const RELEASE_POLL_MS = 10;
 // A copy still finishing (sendItemCopy busy for 260 ms) is waited for, not dropped.
 const BUSY_RETRY_MS = 400;
@@ -403,6 +453,7 @@ function copyItemAfterRelease(accelerator, onSent, canSend = () => true) {
   const id = ++releaseId;
   const started = Date.now();
   let releasedAt = 0;
+  let settleUntil = 0;
   releaseWait = setInterval(() => {
     const now = Date.now();
     if (!releasedAt) {
@@ -410,12 +461,17 @@ function copyItemAfterRelease(accelerator, onSent, canSend = () => true) {
       releasedAt = now;
     }
     if (!canSend()) return cancelCopyAfterRelease();
-    const a = load();
-    for (const vk of [...mods].reverse()) if (isKeyDown(vk)) kb(a, vk, 0x0002);
+    if (!settleUntil) {
+      const a = load();
+      const down = [...mods].reverse().filter((vk) => isKeyDown(vk));
+      for (const vk of down) liftKey(a, vk);
+      settleUntil = down.some((vk) => vk !== VK_CTRL) ? now + MOD_SETTLE_MS : now;
+    }
+    if (now < settleUntil) return;
     if (sendItemCopy()) {
       cancelCopyAfterRelease();
       if (onSent) onSent();
-    } else if (now - releasedAt > BUSY_RETRY_MS) cancelCopyAfterRelease();
+    } else if (now - settleUntil > BUSY_RETRY_MS) cancelCopyAfterRelease();
   }, RELEASE_POLL_MS);
   return id;
 }
@@ -452,7 +508,8 @@ function restoreForeground(hwnd) {
 }
 
 // CHAT MACRO: Enter, Ctrl+V, Enter. One player key = one message, only with PoE2 in front.
-function sendChatPaste(heldAccelerator = '') {
+// Resolves false when canSend says no after the wait (game no longer in front): nothing typed then.
+async function sendChatPaste(heldAccelerator = '', canSend = () => true) {
   const a = load();
   if (!a) return false;
   const VK_RETURN = 0x0d;
@@ -460,7 +517,13 @@ function sendChatPaste(heldAccelerator = '') {
   const VK_V = 0x56;
   const KEYUP = 0x0002;
   // The hotkey's own modifiers may still be held: release them first, or the game gets Alt+Enter / Ctrl+Alt+V.
-  for (const m of modifiersOf(heldAccelerator)) kb(a, MOD_VK[m], KEYUP);
+  const down = modifiersOf(heldAccelerator).map((m) => MOD_VK[m]).filter((vk) => isKeyDown(vk));
+  for (const vk of down) liftKey(a, vk);
+  // Same as the item copy: keys sent in the instant a modifier goes up could be lost by the game.
+  if (down.length) {
+    await new Promise((r) => setTimeout(r, MOD_SETTLE_MS));
+    if (!canSend()) return false;
+  }
   kb(a, VK_RETURN, 0);
   kb(a, VK_RETURN, KEYUP);
   kb(a, VK_CONTROL, 0);
@@ -660,4 +723,4 @@ function gameWindowBelow(handle) {
 
 module.exports = { runningGameFolder, copyItemAfterRelease, cancelCopyAfterRelease, sameWindow, gameWindowBelow, gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, foregroundGameElevated, gameWindowExists, sendItemCopy, clipboardSequence,
   clipboardHasFiles,
-  disableWindowTransitions, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };
+  disableWindowTransitions, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap, matchGame };

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
+import { gapPath } from './economy-history';
 import { EconomyState, Row, SortKey } from './economy.state';
 
 @Component({
@@ -27,7 +28,7 @@ export class EconomyTableComponent {
     } else {
       list = all[this.state.view()] ?? [];
     }
-    list = list.filter((r) => !q || r.name.toLowerCase().includes(q) || this.game.gameName(r.name).toLowerCase().includes(q));
+    list = list.filter((r) => !q || r.name.toLowerCase().includes(q) || this.game.gameName(r.name).toLowerCase().includes(q) || !!r.base?.toLowerCase().includes(q));
     const key = this.state.sortKey();
     const dir = this.state.sortDesc() ? -1 : 1;
     return [...list].sort((a, b) => {
@@ -54,10 +55,10 @@ export class EconomyTableComponent {
   }
 
   protected spark(r: Row): string {
-    if (r.series.length < 2) return '';
-    const lo = Math.min(...r.series);
-    const hi = Math.max(...r.series);
-    const span = hi - lo || 1;
-    return r.series.map((v, i) => `${i ? 'L' : 'M'}${((i / (r.series.length - 1)) * 70).toFixed(1)} ${(20 - ((v - lo) / span) * 18 - 1).toFixed(1)}`).join(' ');
+    const known = r.series.filter((v): v is number => v !== null);
+    if (known.length < 2) return '';
+    const lo = Math.min(...known);
+    const span = Math.max(...known) - lo || 1;
+    return gapPath(r.series, (i) => (i / (r.series.length - 1)) * 70, (v) => 20 - ((v - lo) / span) * 18 - 1);
   }
 }

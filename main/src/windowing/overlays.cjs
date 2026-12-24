@@ -57,6 +57,12 @@ function namedWindows() {
   all.push(['follow', shared.followWin]);
   // --- slot: live ---
   all.push(['live', shared.liveWin]);
+  // --- slot: castles ---
+  all.push(['castles', shared.castlesWin]);
+  // --- slot: treq ---
+  all.push(['treq', shared.treqWin]);
+  // --- slot: whiteboard ---
+  all.push(['whiteboard', shared.whiteboardWin]);
   for (const [kind, w] of Object.entries(shared.widgetWins)) all.push(['widget-' + kind, w]);
   return all.filter(([, w]) => w && !w.isDestroyed());
 }
