@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { CraftDataService } from '../../craft/craft-data.service';
 import type { Listing, PricePlan } from '../filters/interfaces';
 import { PriceCheckState } from '../price-check.state';
-import { estimateOf, type PriceEstimate } from '../trade/estimate';
+import { estimatePrice, type PriceEstimate } from '../trade/price-estimate';
 import { PriceDataService } from '../trade/price-data.service';
 import { PriceService } from '../trade/price.service';
 import { LOOSEN_MAX, LOOSEN_STEP, canSwap, craftSlug, loosen, optionsFor, swapOptions, swapPlan, swapSlots, type Side, type SwapOption, type SwapPick, type SwapSlot, type SwapTier } from './mod-swap';
@@ -59,7 +59,7 @@ export class ModSwapState {
     const p = this.state.plan();
     return k && p && k.league === this.svc.league() && k.filters === filtersKey(p, this.state.listing()) ? k : null;
   });
-  readonly after = computed(() => (this.original() && !this.running() && !this.svc.busy() && this.svc.searched() && !this.svc.error() ? { total: this.svc.total(), estimate: estimateOf(this.svc.listings(), this.svc.total()) } : null));
+  readonly after = computed(() => (this.original() && !this.running() && !this.svc.busy() && this.svc.searched() && !this.svc.error() ? { total: this.svc.total(), estimate: estimatePrice(this.svc.listings(), this.svc.total()) } : null));
   readonly gain = computed(() => {
     const a = this.before()?.estimate;
     const b = this.after()?.estimate;
@@ -166,7 +166,7 @@ export class ModSwapState {
         if (kept.stats.some((s) => s.enabled)) {
           await this.ask(kept, listing, my);
           if (my !== this.seq || this.svc.error()) return;
-          this.keptPrice.set({ key, filters: filtersKey(kept, listing), league, total: this.svc.total(), estimate: estimateOf(this.svc.listings(), this.svc.total()) });
+          this.keptPrice.set({ key, filters: filtersKey(kept, listing), league, total: this.svc.total(), estimate: estimatePrice(this.svc.listings(), this.svc.total()) });
         }
       }
       await this.ask(next, listing, my);

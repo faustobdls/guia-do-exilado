@@ -5,7 +5,7 @@ export interface SavedString {
   name: string;
   category: string;
   variants: string[];
-  kind?: 'tablet' | 'relic' | 'base';
+  kind?: 'tablet' | 'relic' | 'base' | 'map';
   fav?: boolean;
   // What Create chose to make it; missing = written by hand.
   sel?: SavedVendorSel | SavedModSel;
@@ -40,6 +40,8 @@ export interface SavedModSel {
 
 export type MotionLevel = 'full' | 'lite' | 'off';
 export type UiLang = 'pt-BR' | 'en';
+// Which campaign optionals show: all, the gem/permanent-bonus ones, or only permanent bonuses.
+export type GuideStyle = 'complete' | 'basic' | 'rush';
 export type GameNamesMode = 'en' | 'pt';
 
 export interface ChatMacro {
@@ -86,6 +88,8 @@ export interface FollowGem {
   level: number | null;
   // Game id ("Metadata/Items/Gems/SkillGemIceShot") when the source has it.
   gameId: string;
+  // Gem art the source gives (poe.ninja, web.poecdn.com); the app's own art otherwise.
+  icon?: string;
 }
 
 export interface FollowGroup {
@@ -107,6 +111,8 @@ export interface FollowItem {
   implicitCount: number;
   // Per mod, where it comes from ('' = plain); only Path of Building says it.
   kinds?: ('' | 'rune' | 'enchant' | 'fractured' | 'crafted' | 'desecrated')[];
+  // Item art the source gives (poe.ninja, web.poecdn.com); the app's own art otherwise.
+  icon?: string;
 }
 
 export interface FollowTree {
@@ -149,6 +155,18 @@ export interface FollowStage {
   notes: string;
 }
 
+// A jewel in the tree (nodeId) or in an item socket (slotName as PoB2 calls it).
+export interface CharacterJewel {
+  slotName: string;
+  nodeId: number | null;
+  item: FollowItem;
+}
+
+export interface CharacterStage extends FollowStage {
+  jewels: CharacterJewel[];
+  otherWeapons: { slotName: string; item: Omit<FollowItem, 'slot'> }[];
+}
+
 export interface FollowBuild {
   format: 1;
   id: string;
@@ -185,6 +203,8 @@ export interface FollowLibraryBuild {
   importedAt: number;
   stages: number;
   hasPob: boolean;
+  // Saved PoB of the build ('' = none): what the Upgrader uses.
+  profileId: string;
 }
 
 export interface FollowLibrary {
@@ -207,14 +227,28 @@ export interface PobConfig {
   enabled: boolean;
   pobPath: string;
   activeProfileId: string;
+  // Library build the Upgrader and the comparator use; '' or missing = the player's character.
+  upgraderProfileId?: string;
   profiles: PobBuildProfile[];
   overlayPosition: 'cursor' | 'side';
 }
 
+// The player's own character (PoB2 code or paste link); written only by the renderer.
+export interface CharacterConfig {
+  profileId: string;
+  pastedAt: number;
+  level: number | null;
+  className: string;
+  ascendancy: string;
+  sourceUrl: string;
+}
+
+export type UltrawideMode = 'auto' | 'always' | 'never';
+
 export interface AppConfig {
   version?: number;
   log: { file: string | null; character: string };
-  guide: { showOptionals: boolean; autoAdvance: boolean };
+  guide: { style: GuideStyle; autoAdvance: boolean };
   timer: {
     enabled: boolean;
     autoStart: boolean;
@@ -266,6 +300,15 @@ export interface AppConfig {
     treeDown: string;
     treeLeft: string;
     treeRight: string;
+    // --- slot: treq --- (empty by default: act on the player who whispered last)
+    lastWhisperInvite: string;
+    lastWhisperTrade: string;
+    lastWhisperHideout: string;
+    lastWhisperThanks: string;
+    // --- slot: whiteboard ---
+    whiteboard: string;
+    // --- slot: rewards --- (experimental.json only; empty by default)
+    rewardsScan: string;
   };
   // pos/pinned are changed only by the main process; turns: "<area> <drawing>" -> quarter turns 0-3 and flip.
   layouts: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean; turns?: Record<string, { r: number; f: boolean }> };
@@ -288,6 +331,10 @@ export interface AppConfig {
   // --- slot: runes ---
   runes: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
 
+  // --- slot: rewards ---
+  // Experimental Ritual / Well of Souls reading (only with experimental.json); minExalted = rewards worth this much are highlighted.
+  rewardsScan: { enabled: boolean; minExalted: number };
+
   // --- slot: follow ---
   // character and characters (build library) are kept by the main process, like activeId.
   // activeId = followed build file in userData/follow; notify = in-game notice when the character reaches a new stage.
@@ -304,14 +351,32 @@ export interface AppConfig {
   // faction = faction picked in the tab's side panel ('' = the faction of the player's castles, else the leading one).
   castles: { account: string; league: string; card: boolean; notifyAttack: boolean; notifyLost: boolean; follow: string[]; faction: '' | 'Ezomyte' | 'Maraketh' | 'Karui'; pos?: { x: number; y: number } | null; pinned?: boolean };
 
-  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean; restoreClipboard: boolean; /** Days the trade login stays saved; 0 = until the app closes. */ sessionDays: 0 | 7 | 30 | 90 };
+  // --- slot: whiteboard ---
+  // color/width/medalAt/collapsed are changed only by the main process (the toolbar); medalAt = its place as fractions (0..1).
+  whiteboard: { enabled: boolean; color?: string; width?: number; medalAt?: { x: number; y: number } | null; collapsed?: boolean };
+
+  // --- slot: treq ---
+  // card = requests over the game; notify = Windows notification with the game in the background; waitText/thanksText '' = default text.
+  tradeRequests: { card: boolean; notify: boolean; sound: boolean; waitText: string; thanksText: string; pos?: { x: number; y: number } | null; pinned?: boolean };
+
+  // --- slot: sessions ---
+  // summary = end-of-session card in the main window when the game closes; idleMin = minutes still before the session ends.
+  sessions: { summary: boolean; idleMin: number };
+  // --- slot: display ---
+  // ultrawide: overlays open inside the centred 16:9 area ('auto' = when the game window is wider than 16:9).
+  display: { ultrawide: UltrawideMode };
+
+  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; bestMods: boolean; defaultAll: boolean; restoreClipboard: boolean; /** Days the trade login stays saved; 0 = until the app closes. */ sessionDays: 0 | 7 | 30 | 90 };
   pob: PobConfig;
+  // Set: Upgrader and the comparator use this character instead of the followed build.
+  character?: CharacterConfig;
   macros: { items: ChatMacro[] };
   updates: { autoCheck: boolean };
   ui: { lang: UiLang; gameNames: GameNamesMode; /** Set by hand: automatic detection no longer changes it. */ gameNamesManual?: boolean; /** 1 = original; default 1.1. */ appScale?: number; /** The first-run welcome on the Help page was closed. */ welcomed?: boolean; /** Main-window animations; default full. */ motion?: MotionLevel; /** Side menu shows icons only. */ sideMini?: boolean; /** Side menu kept open where it would shrink by itself (narrow window, Economy, Filter). */ sidePinned?: boolean; };
   window: { escMenu: boolean; /** Milliseconds the Guide key is held to open the Guide (150-1500, default 500). */ escHoldMs?: number; startMinimized: boolean; disableGpu?: boolean; gameTitle?: string; /** Saves every item read to debug-itens.log. */ debugItems?: boolean };
   obs?: { enabled: boolean; port: number; key: string };
-  itemInfo: { enabled: boolean; omnikey: boolean };
+  // tiers = tier and roll bar next to each modifier of the item card.
+  itemInfo: { enabled: boolean; omnikey: boolean; tiers: boolean };
   mapInfo: {
     enabled: boolean;
     ranks: Record<string, number>;
@@ -324,6 +389,8 @@ export interface AppConfig {
     mins: Record<string, number>;
     farmProfile: string;
     farmProfiles: Record<string, { interest: Record<string, number>; mins: Record<string, number> }>;
+    // Maps search options, also read by the item card window.
+    search?: Partial<{ all: boolean; round: boolean }>;
   };
   regex: {
     saved: SavedString[];
@@ -365,7 +432,14 @@ export interface LogDeathEvent {
   time: string | null;
   initial: boolean;
 }
-export type LogEvent = LogAreaEvent | LogLevelEvent | LogLoginEvent | LogStatusEvent | LogDeathEvent;
+// The area finished loading ("[SCENE] Set Source [name]").
+interface LogSceneEvent {
+  type: 'scene';
+  name: string;
+  time: string | null;
+  initial?: boolean;
+}
+export type LogEvent = LogAreaEvent | LogLevelEvent | LogLoginEvent | LogStatusEvent | LogDeathEvent | LogSceneEvent;
 
 export interface EnvInfo {
   focusDetection: boolean;
@@ -389,6 +463,7 @@ export interface RewardItem {
 export type LevelState = 'none' | 'ok' | 'edge' | 'warn' | 'danger';
 
 export interface HudSnapshot {
+  act: number;
   actLabel: string;
   areaName: string;
   stepTitle: string;
@@ -400,7 +475,8 @@ export interface HudSnapshot {
   destination: string;
   optionalFocus?: boolean;
   vendorTip?: { count: number; key: string };
-  progress: string;
+  // Share of the campaign already behind, 0-1.
+  done: number;
   hasPrev: boolean;
   hasNext: boolean;
   timer: { enabled: boolean; total: string; act: string; state: 'idle' | 'running' | 'paused' | 'finished'; reason: string };
@@ -425,17 +501,18 @@ export interface HudQuestItem {
 export type WidgetKind = 'alarm' | 'note';
 
 export interface WidgetSnapshot {
+  // Set by the main process for each window: the capsule sits on the right side of the screen and opens to the left.
+  right?: boolean;
   alarmOverlay: boolean;
   // `at`: set for a time of day (no pause or restart).
   alarms: { id: string; label: string; time: string; state: 'running' | 'paused' | 'ringing'; pct: number; at: boolean; detail: string }[];
-  notes: { id: string; title: string; text: string; icon: string; tasks: { id: string; text: string; done: boolean }[] }[];
+  notes: { id: string; title: string; text: string; icon: string; open: boolean; tasks: { id: string; text: string; done: boolean }[] }[];
 }
 
 export type WidgetCommand =
   | { type: 'alarm-pause' | 'alarm-resume' | 'alarm-restart' | 'alarm-remove' | 'alarm-snooze'; id: string }
   | { type: 'alarm-close' }
-  | { type: 'note-unpin'; id: string }
-  | { type: 'note-close' }
+  | { type: 'note-unpin' | 'note-open'; id: string }
   | { type: 'note-task'; id: string; taskId: string };
 
 export interface TimerRun {
@@ -460,7 +537,7 @@ export interface PersistedState {
   history: TimerRun[];
 }
 
-export type OverlaySizeKind = 'hud' | 'alarm' | 'note' | 'price' | 'compare' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes' | 'follow' | 'notice' | 'live' | 'castles';
+export type OverlaySizeKind = 'hud' | 'alarm' | 'note' | 'price' | 'compare' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes' | 'follow' | 'notice' | 'live' | 'castles' | 'treq';
 
 export interface LayoutArea {
   areaId: string;

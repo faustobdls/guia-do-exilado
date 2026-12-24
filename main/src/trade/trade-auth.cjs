@@ -155,7 +155,13 @@ const SIGNED_IN_URL = `${API}/ignore`;
 const JSON_HEADERS = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
 
 async function askSite() {
+  const trade = shared.trade;
+  if (trade && !trade.beginAuthCheck()) {
+    dlog('trade login: estado adiado pelo limite do site');
+    return null;
+  }
   const res = await openPage(authSession(), SIGNED_IN_URL, 10_000, JSON_HEADERS);
+  trade?.endAuthCheck(res);
   if (res.status === 401 || (res.status >= 300 && res.status < 400)) return { loggedIn: false, account: '' };
   if (res.status !== 200) {
     dlog('trade login: estado desconhecido', { status: res.status });

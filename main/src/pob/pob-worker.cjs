@@ -23,6 +23,7 @@ const HEAVY_METHODS = new Set([
   'trader_parse_url',
 ]);
 const STDERR_TAIL_LIMIT = 50;
+const PATH_PARAMS = ['pob_path', 'build_path', 'saved_path'];
 
 class PobWorker {
   constructor(userDataDir, log = () => {}, onStatus = () => {}) {
@@ -215,20 +216,34 @@ class PobWorker {
 
   /** Never rejects: resolves with { ok: true, data } or { ok: false, error, code, details }. */
   request(method, params = {}, timeoutMs) {
+    // Just looking at \\server\share hands the Windows login hash to that server.
+    if (PATH_PARAMS.some((k) => isNetworkPath(String(params?.[k] || '').trim()))) {
+      return Promise.resolve({ ok: false, error: 'Network folders are not accepted.', code: 'POB_PATH_INVALID', details: null });
+    }
     // lua51.dll is native code: only folders the main process trusts (asked outside the queue).
-    const folder = params && typeof params === 'object' ? String(params.pob_path || '').trim() : '';
-    // Just looking at a network folder already makes Windows send the player's login hash there.
-    const onNetwork = (p) => !!this.trust && isNetworkPath(p) && !this.trust.isTrusted(p);
-    if (onNetwork(params?.saved_path)) params = { ...params, saved_path: '' };
-    if (onNetwork(folder)) return Promise.resolve({ ok: false, error: 'Path of Building folder is on the network.', code: 'POB_PATH_UNTRUSTED', details: { pob_path: folder } });
-    if (this.trust && folder && !READ_ONLY_METHODS.has(method)) {
+    if (!this.trust || READ_ONLY_METHODS.has(method)) return this._enqueue(method, params, timeoutMs);
+    const given = params && typeof params === 'object' ? params : {};
+    return this._gateFolder(String(given.pob_path || '').trim()).then((folder) => {
+      if (!folder) {
+        return { ok: false, error: 'Path of Building 2 installation folder was not found.', code: 'POB_PATH_INVALID', details: null };
+      }
       return this.trust.allow(folder).then((ok) =>
         ok
-          ? this._enqueue(method, params, timeoutMs)
+          ? this._enqueue(method, { ...given, pob_path: folder }, timeoutMs)
           : { ok: false, error: 'Path of Building folder not confirmed.', code: 'POB_PATH_UNTRUSTED', details: { pob_path: folder } },
       );
-    }
-    return this._enqueue(method, params, timeoutMs);
+    });
+  }
+
+  // An empty pob_path is pinned here (last booted folder, else the discovery pick) so it goes through the same trust.
+  async _gateFolder(folder) {
+    if (folder) return folder;
+    if (this.pobPath) return this.pobPath;
+    const found = await this._enqueue('discover_pob', { saved_path: '' });
+    if (!found?.ok) return '';
+    // Same rule as pob:discover: only a verified pick is trusted without asking.
+    this.trust.trustDiscovery(found.data);
+    return String(found.data?.selected?.path || '');
   }
 
   _enqueue(method, params = {}, timeoutMs) {
@@ -296,18 +311,6 @@ class PobWorker {
     return this.request('validate_pob', { pob_path: String(pobPath || '') });
   }
 
-  async importCode(input, profileId = '') {
-    const dir = this.buildsDir();
-    fs.mkdirSync(dir, { recursive: true });
-    let safeId = String(profileId || '').replace(/[^a-zA-Z0-9_-]/g, '');
-    if (!safeId) safeId = 'build-' + Date.now();
-    const dest = path.join(dir, `${safeId}.xml`);
-    if (path.dirname(dest) !== dir) {
-      return { ok: false, error: 'Invalid profile name.', code: 'INVALID_INPUT', details: null };
-    }
-    return this.request('import_pob_code', { input: String(input || ''), dest_path: dest });
-  }
-
   async loadBuild(opts = {}) {
     const params = {
       pob_path: opts.pobPath || undefined,
@@ -321,10 +324,6 @@ class PobWorker {
     const res = await this.request('load_build', params);
     if (res.ok) this.buildPath = String(params.build_path || '');
     return res;
-  }
-
-  listPresets() {
-    return this.request('list_presets');
   }
 
   setPreset(opts = {}) {
@@ -376,6 +375,10 @@ class PobWorker {
     return this.request('trader_list_slot_mods', {
       build_path: opts.buildPath || undefined,
       pob_path: opts.pobPath || undefined,
+      context: opts.context || undefined,
+      item_set: opts.itemSet ?? undefined,
+      tree_set: opts.treeSet ?? undefined,
+      loadout: opts.loadout ?? undefined,
       slot_name: opts.slotName || 'Weapon 1',
       node_id: opts.nodeId ?? undefined,
       jewel_type: opts.jewelType || 'Base',
@@ -404,6 +407,7 @@ class PobWorker {
       max_price_type: opts.maxPriceType ?? undefined,
       max_level: opts.maxLevel ?? undefined,
       sockets: opts.sockets ?? undefined,
+      only_unique: opts.onlyUnique === true,
       min_weight: opts.minWeight ?? undefined,
       required_mods: Array.isArray(opts.requiredMods) ? opts.requiredMods : [],
       blocked_mods: Array.isArray(opts.blockedMods) ? opts.blockedMods : [],

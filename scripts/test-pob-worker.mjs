@@ -55,16 +55,38 @@ await test('a host that really crashes still fails its request', async () => {
   stopIdle(w);
 });
 
-await test('a network folder nobody picked is never touched, not even to check it', async () => {
-  const w = fakeWorker(() => true);
-  const sent = [];
-  w._enqueue = async (method, params) => (sent.push([method, params]), { ok: true });
-  w.trust = { isTrusted: (p) => p === '\\\\nas\\PoB', allow: async () => true };
-  assert.equal((await w.validate('\\\\evil\\PoB')).code, 'POB_PATH_UNTRUSTED');
-  await w.discover('\\\\evil\\PoB');
-  await w.validate('\\\\nas\\PoB');
-  await w.validate('C:\\PoB');
-  assert.deepEqual(sent.map(([, p]) => p.pob_path ?? p.saved_path), ['', '\\\\nas\\PoB', 'C:\\PoB']);
+await test('a network path never reaches the host', async () => {
+  let asked = 0;
+  const w = fakeWorker(() => ++asked);
+  for (const [method, params] of [
+    ['validate_pob', { pob_path: '\\\\server\\share' }],
+    ['discover_pob', { saved_path: '//server/share' }],
+    ['load_build', { build_path: ' \\\\server\\b.xml' }],
+  ]) {
+    const res = await w.request(method, params, 200);
+    assert.equal(res.code, 'POB_PATH_INVALID', method);
+  }
+  assert.equal(asked, 0);
+  assert.equal((await w.request('validate_pob', { pob_path: 'C:\\PoB' }, 1000)).ok, true);
+  stopIdle(w);
+});
+
+const { deflateFor, inflateAny } = require('../main/src/pob/pob-zip.cjs');
+// Search id as the trade site returns it (20/12/2026): gzip of the bare query, base64url without padding.
+const SITE_ID = 'H4sIAAAAAAAAA1WPQQqEMAxF75K1zAF6FZEh1jgUnKaTpIhI7z5VN-0uIe-_8E9Yw2YkCu6Eb1D_bvYlKM4bLeBW3JSGnhVhuW4ncLLAERzcGJRSBrAjUetqRo9GH5aji-6EieNr5h1qWlCC9UDkmGP45dtfETW0qhsb9Tg9fyuNcYEyPVTWTqTks1y9qugP_fenCf8AAAA';
+
+await test('Inflate reads the gzip search id of the new trade site', async () => {
+  const q = JSON.parse(inflateAny(Buffer.from(SITE_ID, 'base64url')).toString('utf8'));
+  assert.equal(q.status.option, 'securable');
+  assert.equal(q.filters.type_filters.filters.category.option, 'weapon.bow');
+});
+
+await test('Deflate(str, true) makes gzip like the site; without the flag build codes stay zlib', async () => {
+  const raw = Buffer.from('{"status":{"option":"any"}}');
+  assert.ok(deflateFor(raw, true).toString('base64url').startsWith('H4sI'));
+  assert.ok(deflateFor(raw).toString('base64url').startsWith('eJ'));
+  assert.deepEqual(inflateAny(deflateFor(raw, true)), raw);
+  assert.deepEqual(inflateAny(deflateFor(raw)), raw);
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `motor do PoB2: ${checked} testes OK`);

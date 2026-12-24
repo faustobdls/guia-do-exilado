@@ -1,4 +1,4 @@
-<div class="card" [class.enter]="entering()">
+<div [class]="'card t-' + (state.head()?.tone ?? 'none')" [class.enter]="entering()">
   <app-price-topbar />
 
   <div class="body">
@@ -10,10 +10,12 @@
     }
 
     @if (state.plan(); as p) {
-      <app-item-title />
-
       @if (p.mode === 'bulk' && p.bulk) {
         <app-exchange-header />
+      }
+
+      @if (p.mode === 'unsupported') {
+        <app-item-title />
       }
 
       @if (p.mode === 'search') {
@@ -36,7 +38,7 @@
           <div class="err-acts">
             <button class="err-b" (click)="state.search(true)">{{ 'price.tryAgain' | t }}</button>
             @if (svc.tradeUrl()) {
-              <button class="err-b" (click)="state.openTrade()">{{ 'price.openOnSite' | t }} ↗</button>
+              <button class="err-b visit" (click)="state.openTrade()"><app-icon name="house" [size]="15" /> {{ 'price.openOnSite' | t }}</button>
             }
             @if (svc.errorCode() === 'blocked') {
               <button class="err-b" (click)="state.openCheck()" [title]="'price.verifyHint' | t">{{ 'price.verify' | t }}</button>

@@ -1,7 +1,7 @@
 import type { PriceReply } from '../../../../ipc/types';
 
 // GGG moved the PoE2 trade site to its own domain on 18/12/2026.
-export const TRADE_SITE = 'https://pathofexile2.com';
+const TRADE_SITE = 'https://pathofexile2.com';
 export const TRADE_SEARCH_BASE = `${TRADE_SITE}/trade/search/poe2/`;
 export const TRADE_EXCHANGE_BASE = `${TRADE_SITE}/trade/exchange/poe2/`;
 // New or old address: players still paste old links.

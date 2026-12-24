@@ -1,15 +1,16 @@
 import type {
   AppConfig,
+  CharacterStage,
   EnvInfo,
   FollowBuild,
   FollowLibrary,
+  FollowStage,
   HudSnapshot,
   LayoutArea,
   LogEvent,
   PersistedState,
   PobBuildMeta,
   PobContext,
-  PobSourceKind,
   WidgetCommand,
   WidgetKind,
   WidgetSnapshot,
@@ -101,16 +102,9 @@ export interface PobValidationData {
   details?: Record<string, unknown> | null;
 }
 
-export interface PobImportData {
-  xml_path: string;
-  bytes: number;
-  source_kind: PobSourceKind;
-  meta: PobBuildMeta;
-  xml?: string;
-}
-
 export interface PobPresetOption {
   id: string;
+  active?: boolean;
   title?: string;
   name?: string;
 }
@@ -203,7 +197,7 @@ export interface PobEvaluateData {
 }
 
 export interface CompareOverlayState {
-  status: 'loading' | 'ready' | 'no-build' | 'no-pob' | 'error';
+  status: 'loading' | 'ready' | 'no-build' | 'error';
   raw: string;
   data?: PobEvaluateData;
   error?: string;
@@ -223,9 +217,7 @@ export interface ExiladoPobApi {
   validate(pobPath: string): Promise<PobReply<PobValidationData>>;
   pickFolder(): Promise<string | null>;
   pickXml(): Promise<string | null>;
-  importCode(input: string, profileId: string): Promise<PobReply<PobImportData>>;
   loadBuild(opts: { pobPath?: string; buildPath: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string }): Promise<PobReply<PobLoadBuildData>>;
-  listPresets(): Promise<PobReply<PobPresetsData>>;
   setPreset(opts: { context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string }): Promise<PobReply<PobLoadBuildData>>;
   evaluate(opts: { itemRaw: string; buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; valueProfile?: string }): Promise<PobReply<PobEvaluateData>>;
   deleteXml(filePath: string): Promise<boolean>;
@@ -269,6 +261,10 @@ export interface PobTreeSpec {
   // Points that only count with weapon set 1 or 2 (also listed in nodes).
   set1?: number[];
   set2?: number[];
+  // Attribute picked on attribute points (Path of Building only).
+  str?: number[];
+  dex?: number[];
+  int?: number[];
 }
 
 export interface PobBuildData {
@@ -315,6 +311,7 @@ export interface AnointRecipe {
   name: string;
   stats: string[];
   recipe: string[];
+  icon: string;
 }
 
 export interface Pob2GemInfo {
@@ -425,6 +422,8 @@ export interface PobTraderItemCard {
   rarity: string;
   icon: string;
   ilvl?: number | null;
+  // Level the character needs to equip it; this is what the "max level" option filters, not the item level.
+  req_level?: number | null;
   sockets: number;
   properties: { label: string; value: string; highlight?: boolean }[];
   requirements: string;
@@ -459,6 +458,7 @@ export interface PobTraderResultItem {
   dps_pct: number;
   ehp_delta: number;
   ehp_pct: number;
+  spirit_short?: { missing: number; unverified: boolean } | null;
   stat_details: { label: string; stat: string; percent_change: number; weight_mult: number }[];
   compare_lines: PobTraderCompareLine[];
   card: PobTraderItemCard;
@@ -527,6 +527,8 @@ export interface PobTraderSearchOpts {
   maxPriceType?: string | null;
   maxLevel?: number | null;
   sockets?: number | null;
+  // Searches only copies of the unique in the slot (ignored when the slot item isn't unique).
+  onlyUnique?: boolean;
   minWeight?: number | null;
   requiredMods?: PobTraderModConstraint[];
   blockedMods?: PobTraderModConstraint[];
@@ -675,7 +677,8 @@ export interface ExiladoLootfilterApi {
   undo(index: number): Promise<LootfilterReply<LootfilterView>>;
   reset(types?: string[]): Promise<LootfilterReply<LootfilterView>>;
   apply(): Promise<LootfilterReply<{ written: boolean; sent: boolean; unresolved: number; command: string }>>;
-  fetchUpdate(): Promise<LootfilterReply<{ sent: boolean; command: string }>>;
+  // wait: clicked again too soon, nothing was sent.
+  fetchUpdate(): Promise<LootfilterReply<{ sent: boolean; wait?: boolean; command: string }>>;
   sounds(): Promise<LootfilterReply<{ game: boolean; custom: string[] }>>;
   sound(pick: LootfilterSoundPick): Promise<LootfilterReply<{ mime: string; data: Uint8Array }>>;
   /** cache: saved list only; auto: reads the site when the list is old; force: reads it now. */
@@ -690,7 +693,7 @@ export interface ExiladoLootfilterApi {
 export interface ExiladoPobTraderApi {
   getMeta(opts?: { buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string }): Promise<PobReply<PobTraderMetaData>>;
   detectSlot(opts: { buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; itemRaw: string }): Promise<PobReply<PobTraderDetectSlotData>>;
-  listSlotMods(opts: { buildPath?: string; pobPath?: string; slotName: string; nodeId?: number | null; jewelType?: 'Base' | 'Radius'; baselineItemRaw?: string }): Promise<PobReply<{ mods: PobTraderSlotMod[]; item_category?: string }>>;
+  listSlotMods(opts: { buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; slotName: string; nodeId?: number | null; jewelType?: 'Base' | 'Radius'; baselineItemRaw?: string }): Promise<PobReply<{ mods: PobTraderSlotMod[]; item_category?: string }>>;
   searchUpgrades(opts: PobTraderSearchOpts): Promise<PobReply<PobTraderSearchResult> & { retry?: number }>;
   evaluateUrl(opts: { url: string; league?: string; fetchPages?: number; buildPath?: string; pobPath?: string; context?: PobContext; itemSet?: string; treeSet?: string; loadout?: string; slotName: string; nodeId?: number | null; statWeights?: PobTraderStatWeight[]; augmentBehaviour?: 'Copy Current' | 'Keep' | 'Remove'; anointBehaviour?: 'Copy Current' | 'Keep' | 'Remove'; baselineItemRaw?: string }): Promise<PobReply<PobTraderSearchResult> & { retry?: number }>;
   onProgress(cb: (p: PobTraderProgress) => void): Unsub;
@@ -746,8 +749,8 @@ export interface ExiladoPriceApi {
   authStatus(force?: boolean): Promise<PriceReply<TradeAuthState>>;
   login(): Promise<PriceReply<TradeAuthState>>;
   logout(): Promise<PriceReply<TradeAuthState>>;
-  // One message per click.
-  whisper(text: string): void;
+  // One message per click; busy: clicked again within 3 s; failed: the game lost focus before typing; invalid: text not allowed.
+  whisper(text: string): Promise<'sent' | 'busy' | 'failed' | 'invalid'>;
   // The site's "Travel to Hideout" for instant buyout listings; needs the trade login.
   travel(token: string): Promise<PriceReply<{ success: boolean }>>;
   logUnmatched(list: { id: string; text: string }[]): void;
@@ -779,6 +782,8 @@ export interface ExiladoPriceApi {
       unpriced?: Record<string, { name: string; image: string }>;
     } | null>
   >;
+  // Hourly Currency Exchange summary of the league (shape in web/economy/economy-history.ts, checked in main); null = not published yet.
+  history(league: string, force?: boolean): Promise<PriceReply<unknown>>;
 }
 
 export interface ExiladoBridge {
@@ -798,11 +803,15 @@ export interface ExiladoBridge {
   };
   // keyCapture: a hotkey field waits for a key, so ESC goes to it instead of closing the Guide.
   env: { onUpdate(cb: (env: EnvInfo) => void): Unsub; keyCapture(on: boolean): void };
+  // Brings the main window up for the end-of-session card (only once the game is closed).
+  sessions: { reveal(): void };
   clipboard: { write(text: string): Promise<boolean> };
   files: {
     saveExport(fileName: string, content: string): Promise<string>;
     openExports(): Promise<string>;
     openItemLog(): Promise<boolean>;
+    // Writes the support details in debug.log and opens its folder; false when the file is not there.
+    openDebugLog(): Promise<boolean>;
     openExternal(url: string): Promise<boolean>;
   };
   channel: {
@@ -848,7 +857,7 @@ export interface ExiladoBridge {
   };
   item: {
     onShow(cb: (text: string) => void): Unsub;
-    size(height: number, map?: boolean): void;
+    size(height: number): void;
     hide(): void;
     interactive(on: boolean): void;
     craftOfExile(text: string): void;
@@ -868,6 +877,9 @@ export interface ExiladoBridge {
   // --- slot: tree ---
   tree: ExiladoTreeApi;
 
+  // --- slot: whiteboard ---
+  whiteboard: ExiladoWhiteboardApi;
+
   // --- slot: stash ---
   stash: ExiladoStashApi;
 
@@ -877,14 +889,26 @@ export interface ExiladoBridge {
   // --- slot: follow ---
   follow: ExiladoFollowApi;
 
+  // --- slot: character ---
+  character: ExiladoCharacterApi;
+
   // --- slot: live ---
   live: ExiladoLiveApi;
 
   // --- slot: castles ---
   castles: ExiladoCastlesApi;
 
+  // --- slot: treq ---
+  treq: ExiladoTradeRequestsApi;
+
   // --- slot: services ---
   services: ExiladoServicesApi;
+
+  // --- slot: patrimony ---
+  patrimony: ExiladoPatrimonyApi;
+
+  // --- slot: rewards ---
+  rewardsScan: ExiladoRewardsScanApi;
 
   lootfilter: ExiladoLootfilterApi;
   pobTrader: ExiladoPobTraderApi;
@@ -896,7 +920,7 @@ export interface ExiladoBridge {
     onRequestState(cb: () => void): Unsub;
     command(cmd: WidgetCommand): void;
     onCommand(cb: (cmd: WidgetCommand) => void): Unsub;
-    size(kind: WidgetKind, height: number): void;
+    size(kind: WidgetKind, width: number, height: number): void;
     dragStart(kind: WidgetKind): void;
     dragEnd(kind: WidgetKind): void;
     resetPosition(kind: WidgetKind): void;
@@ -992,12 +1016,45 @@ export interface ExiladoTreeApi {
   resetPosition(): void;
 }
 
+// --- slot: whiteboard --- (drawing over the game, #/whiteboard)
+export type WhiteboardKey = 'undo' | 'redo';
+
+// play = clicks go to the game except on the toolbar.
+export interface WhiteboardMode {
+  play: boolean;
+}
+
+// medalAt = toolbar place as a fraction of the screen (0..1).
+export interface WhiteboardPrefs {
+  color?: string;
+  width?: number;
+  medalAt?: { x: number; y: number } | null;
+  collapsed?: boolean;
+}
+
+export interface ExiladoWhiteboardApi {
+  onShow(cb: (m: WhiteboardMode) => void): Unsub;
+  onMode(cb: (m: WhiteboardMode) => void): Unsub;
+  // Only read while drawing, never taken from the game.
+  onKey(cb: (k: WhiteboardKey) => void): Unsub;
+  setMode(play: boolean): void;
+  // Page px: in play mode the mouse is taken only over them.
+  setRects(rects: { x: number; y: number; w: number; h: number }[]): void;
+  savePrefs(prefs: WhiteboardPrefs): void;
+  resetPosition(): void;
+  // Saved in the Pictures folder; name = file name only.
+  savePng(dataUrl: string): Promise<{ ok: boolean; name?: string }>;
+  close(): void;
+}
+
 // --- slot: stash --- (stash prices overlay, #/stash-prices)
 // Physical pixels of the game window's inside; game = false: no game window, the screen.
 export interface StashShow {
   clientW: number;
   clientH: number;
   game: boolean;
+  // Physical px of the empty side band on an ultrawide screen (the stash panel starts after it).
+  bandX?: number;
 }
 // In the page's CSS px.
 export interface StashRect {
@@ -1058,6 +1115,21 @@ export interface FollowNoticeGroup {
   skill: string;
   isNew: boolean;
   supports: string[];
+}
+
+export type CharacterImportResult =
+  | { ok: true; xmlPath: string; meta: { level: number | null; className: string; ascendancy: string } }
+  | { ok: false; code: 'not-pob' | 'empty' | 'fetch' | 'invalid' | 'file' | 'cancelled' };
+
+export interface ExiladoCharacterApi {
+  // Main window. input = PoB2 code or PoB2 paste link; saved as pob-builds/character.xml.
+  import(input: string): Promise<CharacterImportResult>;
+  // Main window. Asks for a PoB2 .xml file and copies it to the same place.
+  openFile(): Promise<CharacterImportResult>;
+  // Main window. Items, gems and tree active in the pasted PoB, as one stage; null without a readable character.
+  // Item set and tree picked in the app; empty = the ones active in the file.
+  // forUpgrader: the build the Upgrader uses (character or library build) instead of the character.
+  stage(itemSetId?: string, treeSetId?: string, forUpgrader?: boolean): Promise<CharacterStage | null>;
 }
 
 export interface ExiladoFollowApi {
@@ -1124,10 +1196,65 @@ export interface ExiladoRunesApi {
   blur(): void;
 }
 
+// --- slot: rewards --- (experimental Ritual / Well of Souls / Remnant reading, #/rewards; only with experimental.json)
+// Box in pixels of the captured game picture (imgW x imgH).
+export interface RewardsScanLine {
+  t: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface RewardsScanItem {
+  // Lower-case name from the app's icon list; cat = poe.ninja page in lower case.
+  name: string;
+  cat: string;
+  score: number;
+  x: number;
+  y: number;
+  size: number;
+}
+export interface RewardsScanSlot {
+  w: number;
+  h: number;
+  bgra: Uint8Array;
+}
+export interface RewardsScanPayload {
+  at: number;
+  // none = none of the three windows is open; progress = still reading (step).
+  kind: 'ritual' | 'well' | 'remnant' | 'none' | 'error' | 'progress';
+  error: string;
+  imgW: number;
+  imgH: number;
+  // Where the game's 16:9 area starts in the picture (ultrawide screens).
+  left?: number;
+  // Well: its options; Remnant: the reward list.
+  lines: RewardsScanLine[];
+  items: RewardsScanItem[];
+  // Ritual: where its reward grid is.
+  grid?: { x: number; y: number; cell: number; cols: number; rows: number };
+  // Well: the window title and the picture of the item in it.
+  header?: RewardsScanLine;
+  slot?: RewardsScanSlot | null;
+  step?: RewardsScanStep;
+  // The key was pressed again while reading.
+  busy?: boolean;
+}
+export type RewardsScanStep = 'read' | 'items' | 'tiers';
+export interface ExiladoRewardsScanApi {
+  // True only when experimental.json turns the feature on.
+  available(): Promise<boolean>;
+  onShow(cb: (payload: RewardsScanPayload) => void): Unsub;
+  // The last payload is on screen.
+  painted(): void;
+  close(): void;
+}
+
 // --- slot: live --- (live search: Ferramentas › Busca ao vivo, the price check button and the card #/live-card)
 export type LiveStatus = 'connecting' | 'live' | 'retrying' | 'paused';
-// time = the 30 min ended, game = the game closed, login = trade login missing or refused, failed = the site kept closing the connection.
-export type LivePauseReason = '' | 'time' | 'game' | 'login' | 'failed';
+// time = the hour ended, game = the game closed, login = trade login missing or refused, failed = the site kept closing the connection,
+// saved = read back from disk at start-up (off until the player turns it on).
+export type LivePauseReason = '' | 'time' | 'game' | 'login' | 'failed' | 'saved';
 export type LiveCurrency = 'exalted' | 'divine' | 'chaos';
 
 export interface LiveSearchInfo {
@@ -1168,9 +1295,13 @@ export interface LiveListing {
 export interface LiveState {
   searches: LiveSearchInfo[];
   found: LiveListing[];
+  // max = turned on at the same time; maxSaved = kept on the list, on or off.
   max: number;
+  maxSaved: number;
   runMs: number;
   warnMs: number;
+  // The saved searches could not be written to disk (they still run this session).
+  saveFailed?: boolean;
 }
 
 export interface LiveWarning {
@@ -1199,6 +1330,11 @@ export interface ExiladoLiveApi {
   // query = the price check search with the maximum price already in it.
   addQuery(league: string, query: unknown, name: string, maxPrice: { amount: number; currency: LiveCurrency }): Promise<PriceReply<LiveState>>;
   renew(id: string): Promise<PriceReply<LiveState>>;
+  // Turns on a saved search that is off (start) or as many as fit (startAll).
+  start(id: string): Promise<PriceReply<LiveState>>;
+  startAll(): Promise<PriceReply<LiveState>>;
+  // Turns it off; it stays on the list.
+  stop(id: string): Promise<PriceReply<LiveState>>;
   remove(id: string): Promise<PriceReply<LiveState>>;
   clearFound(): Promise<PriceReply<LiveState>>;
   travel(key: string): Promise<PriceReply<{ success: boolean }>>;
@@ -1266,6 +1402,8 @@ export interface CastlesState {
   fetchedAt: number;
   // When the next check happens (0 = not scheduled).
   nextAt: number;
+  // When the Update button works again (0 = now).
+  readyAt: number;
   castles: Castle[];
   // Newest first; only what the app saw (since it opened, plus today's saved history).
   events: CastleEvent[];
@@ -1283,6 +1421,46 @@ export interface CastlesCardState {
   counts: Record<CastleFaction, number>;
   account: string;
   mine: { index: number; faction: CastleFaction; underAttack: boolean }[];
+}
+
+// --- slot: treq --- (trade requests read from the Client.txt: card #/trade-requests-card)
+export type TradeRequestAction = 'invite' | 'wait' | 'trade' | 'thanks' | 'kick' | 'sold';
+export interface TradeRequest {
+  id: string;
+  kind: 'item' | 'bulk';
+  // Whisper language; checked = false while the shape was never seen in a real PoE 2 line.
+  lang: 'en' | 'pt';
+  checked: boolean;
+  player: string;
+  guild: string;
+  item: string;
+  priceText: string;
+  price: { amount: number; currency: string } | null;
+  league: string;
+  tab: string;
+  left: number | null;
+  top: number | null;
+  note: string;
+  at: number;
+}
+export interface TradeRequestsCard {
+  requests: TradeRequest[];
+  sound: boolean;
+  ding: boolean;
+}
+export interface ExiladoTradeRequestsApi {
+  // One click = one chat line; error 'no-game' | 'busy' | 'failed' | 'gone' | 'invalid'.
+  act(id: string, action: TradeRequestAction): Promise<{ ok: boolean; error?: string }>;
+  onCard(cb: (card: TradeRequestsCard) => void): Unsub;
+  size(width: number, height: number): void;
+  close(): void;
+  dragStart(): void;
+  dragEnd(): void;
+  pin(pinned: boolean): void;
+  // The seller's own listing, read once per request; error 'account' | 'not-found' | 'failed' | 'gone' | 'invalid'.
+  item(id: string): Promise<{ ok: boolean; item?: unknown; error?: string }>;
+  // Item box beside the card (same window as the price check's); null closes it.
+  tip(item: unknown | null, rowTop: number): void;
 }
 
 export interface ExiladoCastlesApi {
@@ -1397,6 +1575,8 @@ export interface ServiceRequest {
   character: string;
   title: string;
   qty: number | null;
+  // A service or a market purchase; null when the server does not say.
+  kind: 'service' | 'sale' | null;
   createdAt: number;
   canVouch: boolean;
   vouched: boolean;
@@ -1457,4 +1637,80 @@ export interface ExiladoServicesApi {
   request(serviceId: number, mode: 'whisper' | 'copy', qty?: number): Promise<ServicesReply<ServiceRequestResult>>;
   requests(): Promise<ServicesReply<ServiceRequest[]>>;
   vouch(requestId: number, stars: number, text: string): Promise<ServicesReply<ServiceRequest[]>>;
+}
+
+// --- slot: patrimony --- (tab /patrimonio: value of the player's public stash tabs, read only on the Update click)
+export interface PatrimonyItem {
+  name: string;
+  base: string;
+  // web.poecdn.com only ('' when the site sent none).
+  icon: string;
+  qty: number;
+  // Divine per unit, kept from the reading; null = no price found.
+  price: number | null;
+  tab: string;
+  // poe.ninja page the price came from ('Currency', 'Essences'...), 'unique', or '' with no price.
+  kind: string;
+  unique: boolean;
+}
+
+export interface PatrimonyPoint {
+  at: number;
+  // Total of the checked tabs at that time, in Divine.
+  div: number;
+  // Value of every tab, unchecked ones included; missing in old points.
+  tabs?: [string, number][];
+}
+
+export interface PatrimonySaved {
+  league: string;
+  account: string;
+  at: number;
+  pricesAt: number;
+  // Exalted per Divine at the reading (0 = unknown).
+  exPerDiv: number;
+  // Items the reading could not reach (request cap or the 100-per-search limit).
+  unread: number;
+  capped: boolean;
+  // Set when the reading stopped early on a site error; what was read is kept, with no chart point.
+  partial: { code: 'wait' | 'login' | 'blocked' | 'error'; retry: number } | null;
+  items: PatrimonyItem[];
+  // Unchecked tabs (left out of the value).
+  off: string[];
+  // One point per update, oldest first.
+  history: PatrimonyPoint[];
+}
+
+export interface PatrimonyProgress {
+  // 'done' = the reading ended (ok or not): read state() again.
+  stage: 'prices' | 'search' | 'fetch' | 'done';
+  // Search step: 'currency' | 'fragment' | 'unique' | 'all'.
+  cat: string;
+  step: number;
+  steps: number;
+  items: number;
+  itemsTotal: number;
+  etaS: number;
+}
+
+export interface PatrimonyState {
+  account: string;
+  league: string;
+  reading: boolean;
+  progress: PatrimonyProgress | null;
+  saved: PatrimonySaved | null;
+  // When Update may be clicked again (0 = now): one reading every 30 min.
+  readyAt: number;
+}
+
+export type PatrimonyErrorCode = 'account' | 'busy' | 'cooldown' | 'cancelled' | 'wait' | 'login' | 'blocked' | 'error' | 'offline' | 'prices';
+export type PatrimonyResult = { ok: true; data: PatrimonyState } | { ok: false; code: PatrimonyErrorCode; error: string; retry?: number; data: PatrimonyState };
+
+export interface ExiladoPatrimonyApi {
+  state(): Promise<PatrimonyState>;
+  // Only on the player's click: never runs on its own.
+  refresh(): Promise<PatrimonyResult>;
+  cancel(): void;
+  setTabs(off: string[]): Promise<PatrimonyState>;
+  onProgress(cb: (p: PatrimonyProgress) => void): Unsub;
 }

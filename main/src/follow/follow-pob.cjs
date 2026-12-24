@@ -2,10 +2,11 @@
 // The followed build is also the Upgrader build: PoB file link, stages rebuilt when the file changes, gem and tree sets for Caps / Alt+T.
 const path = require('node:path');
 const { buildFromPobXml } = require('./pob-follow.cjs');
+const { treeSets } = require('./follow-model.cjs');
 
 const norm = (p) => path.resolve(String(p || '')).toLowerCase();
 
-// Only files the app wrote (Upgrader builds folder) or that the player added in Upgrader › Minhas builds are read.
+// Only files the app wrote (its builds folder) or that the player added to the saved builds are read.
 function pobPathAllowed(xmlPath, profiles, managedDir) {
   if (!xmlPath || !/\.xml$/i.test(xmlPath)) return false;
   const target = norm(xmlPath);
@@ -32,7 +33,7 @@ function refreshFromXml(old, xml, mtimeMs) {
   return { ...fresh, ...ownedBy(old), name: old.name || fresh.name, stages, pob: { ...old.pob, mtimeMs } };
 }
 
-// New library build from a PoB file added in the Upgrader.
+// New library build from a PoB file or a saved build.
 function fromProfile(profile, xml, opts) {
   const build = buildFromPobXml(xml, { id: opts.id, name: profile.name, sourceKind: 'pob', importedAt: opts.importedAt });
   return { ...build, character: opts.character || '', pob: { profileId: profile.id, xmlPath: profile.xmlPath, mtimeMs: opts.mtimeMs } };
@@ -66,9 +67,7 @@ function toBuildData(build, current, stageName) {
     classId: Number.isInteger(s.tree.classId) ? s.tree.classId : 0,
     ascendClassId: Number.isInteger(s.tree.ascendClassId) ? s.tree.ascendClassId : 0,
     nodes: s.tree.nodes,
-    ...(s.tree.set1 ? { set1: s.tree.set1 } : {}),
-    ...(s.tree.set2 ? { set2: s.tree.set2 } : {}),
-    ...(s.tree.set3 ? { set3: s.tree.set3 } : {}),
+    ...treeSets(s.tree),
   }));
   return {
     profileId: build.id,

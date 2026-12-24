@@ -1,6 +1,6 @@
 'use strict';
 // Minha build tab: import, the followed build and the player's stage levels. Replies are FollowReply (never throws over IPC).
-// The followed build is also the Upgrader build: its PoB file (when it has one) is the one the Upgrader, Caps and Alt+T read.
+// Its PoB file, when it has one, is the one Caps and Alt+T read, and the Upgrader can use it too.
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, ipcMain, shell } = require('electron');
@@ -18,6 +18,7 @@ const library = require('./follow-library.cjs');
 const { importBuild, silentDeps } = require('./follow-import.cjs');
 const { canRefresh, classifyInput } = require('./import-input.cjs');
 const { FollowError, fail, toReply } = require('./follow-errors.cjs');
+const { CHARACTER_PROFILE_ID } = require('../character/character-profile.cjs');
 
 const MAX_POB_BYTES = 16 * 1024 * 1024;
 const WATCH_MS = 1500;
@@ -113,7 +114,8 @@ function adoptProfiles() {
   const saved = store.loadAll();
   let added = 0;
   for (const p of pobProfiles()) {
-    if (!p?.id || !p.xmlPath) continue;
+    // The player's own character is not a build to follow.
+    if (!p?.id || !p.xmlPath || p.id === CHARACTER_PROFILE_ID) continue;
     const mine = saved.filter((b) => b.pob?.profileId === p.id);
     if (mine.length) {
       // Name typed in the Upgrader's old list: the library had its own.
@@ -135,7 +137,7 @@ function adoptProfiles() {
   if (added) dlog('seguir build: builds do Upgrader na biblioteca', { quantas: added });
 }
 
-// The imported PoB goes to the Upgrader builds folder; the page then keeps its PoB settings (profile id = build id).
+// The imported PoB goes to the app's builds folder; the page then lists it in the saved builds (profile id = build id).
 function withPobFile(build) {
   const xml = pobXmlOf(build);
   // Same cap as reading it back, so a written file is never refused later.
@@ -163,20 +165,26 @@ function follow(build) {
   return build;
 }
 
-// The same link imported again by the same character updates that build (same id); typed start levels stay.
+// The same link imported again by the same character updates that build (same id); typed start levels and names stay.
 // Another character gets its own copy. target = the saved build being updated, when there is one.
-function sameAsSaved(build, owner, target = null) {
+function sameAsSaved(build, owner = character(), target = null) {
+  if (target) return keepPlayerChanges(build, target);
   const url = build.source.url;
+  // A planner link that carries the whole build keeps only the site address: it does not say which build it is.
   const known =
-    target ??
-    (url ? store.loadAll().find((b) => b.source.url === url && b.source.kind === build.source.kind && library.sameName(b.character, owner)) : null);
-  if (!known) return withPobXml({ ...build, character: owner }, pobXmlOf(build));
+    url && !classifyInput(url).error
+      ? store.loadAll().find((b) => b.source.url === url && b.source.kind === build.source.kind && library.sameName(b.character, owner))
+      : null;
+  return known ? keepPlayerChanges(build, known) : withPobXml({ ...build, character: owner }, pobXmlOf(build));
+}
+
+function keepPlayerChanges(build, known) {
   const mine = new Map(known.stages.map((s) => [s.id, s]));
   const stages = build.stages.map((s) => {
     const old = mine.get(s.id);
     return old ? { ...s, userLevel: old.userLevel ?? s.userLevel, skipped: old.skipped === true } : s;
   });
-  return withPobXml({ ...build, ...followPob.ownedBy(known), id: known.id, stages }, pobXmlOf(build));
+  return withPobXml({ ...build, ...followPob.ownedBy(known), id: known.id, name: known.name || build.name, stages }, pobXmlOf(build));
 }
 
 async function importAndFollow(input, deps, target = null) {
@@ -243,9 +251,11 @@ async function refreshActive() {
   return { build, changed: !oldXml || oldXml !== newXml };
 }
 
-// Build added in the Upgrader: it goes to the character on screen and is followed (the same saved build when it has this file).
+// Build added from a PoB file: it goes to the character on screen and is followed (the same saved build when it has this file).
 function followProfile(profileId) {
   const id = String(profileId || '');
+  // The player's own character is never followed: stop would leave it as the followed build.
+  if (id === CHARACTER_PROFILE_ID) fail('invalid');
   const profile = pobProfiles().find((p) => p && p.id === id && p.xmlPath);
   if (!profile) fail('not-found');
   const pob = readPob(profile.xmlPath);
@@ -255,8 +265,14 @@ function followProfile(profileId) {
   let build;
   if (!known) build = followPob.fromProfile(profile, pob.xml, { id: store.newId(), importedAt: Date.now(), mtimeMs: pob.mtimeMs, character: owner });
   else if (known.pob.mtimeMs === pob.mtimeMs && known.pob.xmlPath === profile.xmlPath) build = known;
-  else build = followPob.refreshFromXml({ ...known, pob: { ...known.pob, xmlPath: profile.xmlPath } }, pob.xml, pob.mtimeMs);
-  return follow(build);
+  else {
+    const read = followPob.refreshFromXml({ ...known, pob: { ...known.pob, xmlPath: profile.xmlPath } }, pob.xml, pob.mtimeMs);
+    // Changed in PoB2 while it was not the followed one: the check on app start must not undo it.
+    build = known.pob.mtimeMs === pob.mtimeMs ? read : { ...read, pob: { ...read.pob, edited: true } };
+  }
+  // Renamed in the saved builds (its name there is cut at 50); a name typed in the library wins.
+  const renamed = profile.name && !build.renamed && profile.name !== build.name.slice(0, MAX_PROFILE_NAME);
+  return follow(renamed ? { ...build, name: profile.name } : build);
 }
 
 const unlink = (build) => {
@@ -330,7 +346,7 @@ function activeBuild() {
 function followBuildData() {
   const build = activeBuild();
   if (!build) {
-    return { ok: false, code: 'NO_BUILD', error: tr('Você ainda não escolheu a sua build. Escolha uma na aba Minha build.', 'You have not picked your build yet. Pick one in the My build tab.') };
+    return { ok: false, code: 'NO_BUILD', error: tr('Você ainda não escolheu a sua build. Escolha uma na aba Build do guia.', 'You have not picked your build yet. Pick one in the Guide build tab.') };
   }
   const current = require('../windowing/follow-window.cjs').publishedStage();
   const name = (n) => tr(`Etapa ${n}`, `Stage ${n}`);
@@ -522,4 +538,4 @@ function registerFollowIpc() {
   });
 }
 
-Object.assign(exports, { registerFollowIpc, followBuildData, activeBuild, checksOnStart });
+Object.assign(exports, { registerFollowIpc, followBuildData, activeBuild, checksOnStart, followProfile, sameAsSaved, keepPlayerChanges, stop });

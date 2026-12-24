@@ -1,34 +1,36 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import type { FollowTree } from '../../../../../ipc/models';
-import { bridge, type Pob2Tree, type Pob2TreeNode } from '../../background/bridge';
+import { bridge, type Pob2Tree } from '../../background/bridge';
 import { PobService } from '../../background/pob.service';
-import { I18n, TPipe } from '../../i18n/i18n';
+import { TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
 import { demoTree } from '../../passive-tree/tree-demo';
-import { ascendancyOf } from '../../passive-tree/tree-diff';
+import { attrLabels, attrMap } from '../../passive-tree/tree-attr';
+import { DataService } from '../../background/data.service';
+import { ascendancyOf, diffSpecs, stateMap, type NodeState } from '../../passive-tree/tree-diff';
 import { ascendancyInNodes, ascendancyStartOf } from '../../passive-tree/tree-scene';
 import { nodeAt, paintStageTree, stagePoints, type TreeFrame, type TreeView } from './follow-tree-paint';
 
 type TreeState = { kind: 'loading' } | { kind: 'ready'; tree: Pob2Tree } | { kind: 'none' };
 
-const DEMO_VERSION = 'demo';
-const ATTRS = ['str', 'dex', 'int'] as const;
-
-interface NodeTip {
+// Node under the mouse; left/top = where the tooltip goes (viewport px).
+interface HoverTip {
   id: number;
-  box: 'main' | 'asc';
-  // Mouse position in the box; flip = show the tip to the left of it.
+  left: number;
+  top: number;
+  // Mouse point, to flip or clamp the tooltip once its size is known.
   x: number;
   y: number;
-  flip: boolean;
-  v: 'up' | 'mid' | 'down';
-  name: string;
-  kind: string;
-  stats: string[];
-  pick: string;
-  state: string;
-  stateText: string;
 }
+
+const STATE_KEY: Readonly<Record<NodeState, string>> = { added: 'follow.tree.tip.added', kept: 'follow.tree.tip.kept', removed: 'follow.tree.tip.removed' };
+const TIP_GAP = 14;
+const SCREEN_MARGIN = 8;
+// Below the corner buttons, so the fitted view does not hide points under them.
+const BAR_GAP = 4;
+
+const DEMO_VERSION = 'demo';
+const ATTRS = ['str', 'dex', 'int'] as const;
 
 @Component({
   selector: 'app-follow-tree',
@@ -36,7 +38,7 @@ interface NodeTip {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bx-h">
-      <h3>{{ 'follow.tree.title' | t: { stage: title() } }}</h3>
+      <h3>{{ 'follow.tree.title' | t }}</h3>
       <span>{{ (total() === 1 ? 'follow.tree.total.one' : 'follow.tree.total') | t: { n: total() } }}</span>
     </div>
     @if (state().kind === 'ready') {
@@ -50,26 +52,11 @@ interface NodeTip {
         (pointermove)="onMove($event)"
         (pointerup)="onUp($event)"
         (pointercancel)="onUp($event)"
-        (pointerleave)="tip.set(null)"
+        (pointerleave)="hideTip()"
         (dblclick)="onDouble($event)"
       >
-        <canvas #cv [attr.aria-label]="'follow.tree.title' | t: { stage: title() }" role="img"></canvas>
-        @if (tip(); as tp) {
-          @if (tp.box === 'main') {
-            <div class="tip" role="tooltip" [style.left.px]="tp.x" [style.top.px]="tp.y" [class.left]="tp.flip" [class.down]="tp.v === 'down'" [class.up]="tp.v === 'up'">
-              <b class="tn">{{ tp.name }}</b>
-              <span class="tk">{{ tp.kind }}</span>
-              @for (l of tp.stats; track $index) {
-                <span class="ts">{{ l }}</span>
-              }
-              @if (tp.pick) {
-                <span class="tp">{{ tp.pick }}</span>
-              }
-              <span class="tst" [class]="'tst ' + tp.state">{{ tp.stateText }}</span>
-            </div>
-          }
-        }
-        <div class="zoom">
+        <canvas #cv [attr.aria-label]="'follow.tree.title' | t" role="img"></canvas>
+        <div class="zoom" #bar>
           <button type="button" (click)="zoomBy(ZOOM_STEP)" [title]="'follow.tree.zoomIn' | t" [attr.aria-label]="'follow.tree.zoomIn' | t">
             <app-icon name="plus" [size]="14" />
           </button>
@@ -82,40 +69,27 @@ interface NodeTip {
           </button>
         </div>
       </div>
-      @if (ascName()) {
+      @if (ascLabel()) {
         <div class="asc">
           <div class="asc-h">
-            <span>{{ 'follow.tree.ascTitle' | t: { name: ascName() } }}</span>
+            <span>{{ 'follow.tree.ascTitle' | t: { name: ascLabel() } }}</span>
             <span class="muted">{{ (asc() === 1 ? 'follow.tree.ascPts.one' : 'follow.tree.ascPts') | t: { n: asc() } }}@if (prevTree() && ascAdded()) { · <b class="fresh">+{{ ascAdded() }}</b>}</span>
           </div>
-          <div class="asc-canvas" #abox (pointermove)="onAscMove($event)" (pointerleave)="tip.set(null)">
-            <canvas #acv [attr.aria-label]="'follow.tree.ascTitle' | t: { name: ascName() }" role="img"></canvas>
-            @if (tip(); as tp) {
-          @if (tp.box === 'asc') {
-            <div class="tip" role="tooltip" [style.left.px]="tp.x" [style.top.px]="tp.y" [class.left]="tp.flip" [class.down]="tp.v === 'down'" [class.up]="tp.v === 'up'">
-              <b class="tn">{{ tp.name }}</b>
-              <span class="tk">{{ tp.kind }}</span>
-              @for (l of tp.stats; track $index) {
-                <span class="ts">{{ l }}</span>
-              }
-              @if (tp.pick) {
-                <span class="tp">{{ tp.pick }}</span>
-              }
-              <span class="tst" [class]="'tst ' + tp.state">{{ tp.stateText }}</span>
-            </div>
-          }
-        }
+          <div class="asc-canvas" #abox (pointermove)="onAscMove($event)" (pointerleave)="hideTip()">
+            <canvas #acv [attr.aria-label]="'follow.tree.ascTitle' | t: { name: ascLabel() }" role="img"></canvas>
           </div>
         </div>
       }
     }
     <div class="stats">
-      @if (prevTree()) {
-        <span class="big"><b>+{{ added() }}</b> {{ (added() === 1 ? 'follow.tree.added.one' : 'follow.tree.added') | t }}</span>
-      } @else {
-        <span class="big"><b>{{ total() }}</b> {{ (total() === 1 ? 'follow.tree.points.one' : 'follow.tree.points') | t }}</span>
+      @if (!own()) {
+        @if (prevTree()) {
+          <span class="big"><b>+{{ added() }}</b> {{ (added() === 1 ? 'follow.tree.added.one' : 'follow.tree.added') | t }}</span>
+        } @else {
+          <span class="big"><b>{{ total() }}</b> {{ (total() === 1 ? 'follow.tree.points.one' : 'follow.tree.points') | t }}</span>
+        }
       }
-      @if (asc() && !ascName()) {
+      @if (asc() && !ascLabel()) {
         <span class="muted">{{ (asc() === 1 ? 'follow.tree.asc.one' : 'follow.tree.asc') | t: { n: asc() } }}</span>
       }
       @if (attrLine()) {
@@ -123,7 +97,9 @@ interface NodeTip {
       }
       @if (state().kind === 'ready') {
         <span class="legend">
-          <i class="dot kept"></i>{{ 'follow.tree.kept' | t }} <i class="dot new"></i>{{ 'follow.tree.new' | t }}
+          @if (!own()) {
+            <i class="dot kept"></i>{{ 'follow.tree.kept' | t }} <i class="dot new"></i>{{ 'follow.tree.new' | t }}
+          }
           @if (set1().size) {
             <i class="dot set1"></i>{{ 'follow.tree.set1' | t }}
           }
@@ -136,6 +112,27 @@ interface NodeTip {
         </span>
       }
     </div>
+    @if (tipInfo(); as ti) {
+      <div #tipEl class="node-tip" role="tooltip" popover="manual" [style.left.px]="hover()?.left" [style.top.px]="hover()?.top">
+        <strong>{{ ti.name }}</strong>
+        @for (line of ti.stats; track $index) {
+          <span class="stat">{{ line }}</span>
+        }
+        @if (ti.attr) {
+          <span class="attr {{ ti.attr }}">{{ 'follow.tree.tip.attr' | t: { attr: attr().names[ti.attr] } }}</span>
+        }
+        @if (ti.state || ti.set) {
+          <span class="state">
+            @if (ti.state) {
+              <i class="dot {{ ti.state === 'added' ? 'new' : ti.state }}"></i>{{ STATE_KEY[ti.state] | t }}
+            }
+            @if (ti.set) {
+              <i class="dot set{{ ti.set }}"></i>{{ 'follow.tree.set' + ti.set | t }}
+            }
+          </span>
+        }
+      </div>
+    }
     @if (state().kind === 'loading') {
       <p class="hint">{{ 'follow.tree.loading' | t }}</p>
     } @else if (state().kind === 'none') {
@@ -147,23 +144,28 @@ interface NodeTip {
 })
 export class FollowTreeComponent {
   private readonly pob = inject(PobService);
-  private readonly i18n = inject(I18n);
+  private readonly data = inject(DataService);
   readonly tree = input.required<FollowTree>();
   readonly prevTree = input<FollowTree | null>(null);
-  readonly title = input('');
+  // My character's tree: no stage to compare with, every point drawn as taken.
+  readonly own = input(false);
 
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   private readonly cv = viewChild<ElementRef<HTMLCanvasElement>>('cv');
+  private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
+  private readonly tipEl = viewChild<ElementRef<HTMLElement>>('tipEl');
+  // The ascendancy has its own box, under the tree.
   private readonly abox = viewChild<ElementRef<HTMLElement>>('abox');
   private readonly acv = viewChild<ElementRef<HTMLCanvasElement>>('acv');
   private readonly width = signal(0);
   protected readonly ZOOM_STEP = 1.25;
+  protected readonly STATE_KEY = STATE_KEY;
   // null = fit the stage's points; once zoomed, the same view stays when the stage changes.
   protected readonly view = signal<TreeView | null>(null);
   protected readonly dragging = signal(false);
+  protected readonly hover = signal<HoverTip | null>(null);
   private frame: TreeFrame | null = null;
-  private aframe: TreeFrame | null = null;
-  protected readonly tip = signal<NodeTip | null>(null);
+  private ascFrame: TreeFrame | null = null;
   // The tree over the whole window, to look at it bigger.
   protected readonly full = signal(false);
   private drag: { id: number; x: number; y: number } | null = null;
@@ -171,10 +173,16 @@ export class FollowTreeComponent {
   private static readonly cache = new Map<string, Promise<Pob2Tree | null>>();
 
   private readonly nodes = computed(() => new Set(this.tree().nodes));
-  private readonly before = computed(() => new Set(this.prevTree()?.nodes ?? []));
+  private readonly before = computed(() => (this.own() ? this.nodes() : new Set(this.prevTree()?.nodes ?? [])));
   protected readonly set1 = computed(() => new Set(this.tree().set1 ?? []));
   protected readonly set2 = computed(() => new Set(this.tree().set2 ?? []));
   protected readonly set3 = computed(() => new Set(this.tree().set3 ?? []));
+  private readonly attrs = computed(() => {
+    const own = this.nodes();
+    const all = attrMap(this.tree());
+    return new Map([...all].filter(([id]) => own.has(id)));
+  });
+  protected readonly attr = computed(() => attrLabels((k) => this.data.term(k)));
   private readonly loaded = computed(() => {
     const s = this.state();
     return s.kind === 'ready' ? s.tree : null;
@@ -186,51 +194,56 @@ export class FollowTreeComponent {
   });
   protected readonly total = computed(() => this.points().main);
   protected readonly asc = computed(() => this.points().ascendancy);
+  // Same choice as the Alt+T overlay: the ascendancy with the most points, else the class one.
+  private readonly ascendancy = computed(() => {
+    const t = this.loaded();
+    const tr = this.tree();
+    if (!t) return null;
+    const fromClass = ascendancyOf(t.classes, tr.classId ?? -1, tr.ascendClassId ?? 0);
+    return ascendancyInNodes(t, [...tr.nodes, ...(this.prevTree()?.nodes ?? [])], fromClass);
+  });
+  protected readonly ascLabel = computed(() => {
+    const a = this.ascendancy();
+    return a ? (this.data.loaded() ? this.data.gameName(a, 'classes') : a) : '';
+  });
+  private readonly states = computed(() => stateMap(diffSpecs(this.tree().nodes, this.prevTree()?.nodes ?? [])));
+  protected readonly tipInfo = computed(() => {
+    const id = this.hover()?.id;
+    const n = id != null ? this.loaded()?.nodes[String(id)] : undefined;
+    if (id == null || !n || (!n.name && !n.stats?.length)) return null;
+    const state = this.own() ? null : (this.states().get(id) ?? null);
+    const set = state === 'removed' ? 0 : this.set1().has(id) ? 1 : this.set2().has(id) ? 2 : this.set3().has(id) ? 3 : 0;
+    return { name: n.name, stats: n.stats ?? [], state, set, attr: state === 'removed' ? undefined : this.attrs().get(id) };
+  });
   protected readonly added = computed(() => {
     const t = this.loaded();
     const fresh = new Set([...this.nodes()].filter((id) => !this.before().has(id)));
     return t ? stagePoints(t, fresh).main : fresh.size;
   });
 
-  // The ascendancy the points are in (the class's one when none is taken yet).
-  private readonly ascId = computed(() => {
-    const t = this.loaded();
-    if (!t) return null;
-    const tr = this.tree();
-    const fromClass = ascendancyOf(t.classes, tr.classId ?? 0, tr.ascendClassId ?? 0);
-    return ascendancyInNodes(t, tr.nodes, fromClass);
-  });
-  protected readonly ascName = computed(() => {
-    const id = this.ascId();
-    if (!id) return '';
-    return this.loaded()?.classes.flatMap((c) => c.ascendancies).find((a) => a.id === id)?.name ?? id;
-  });
   protected readonly ascAdded = computed(() => {
     const t = this.loaded();
     const fresh = new Set([...this.nodes()].filter((id) => !this.before().has(id)));
     return t ? stagePoints(t, fresh).ascendancy : 0;
   });
-  // Letter of the attribute picked on each "+5 to any Attribute" point.
-  private readonly attrs = computed(() => {
-    const tr = this.tree();
-    const out = new Map<number, string>();
-    for (const k of ATTRS) for (const id of tr[k] ?? []) out.set(id, this.i18n.t(`follow.tree.attr.${k}.short`));
-    return out;
-  });
   protected readonly attrLine = computed(() => {
     const tr = this.tree();
     return ATTRS.filter((k) => tr[k]?.length)
-      .map((k) => `${tr[k]!.length} ${this.i18n.t(`follow.tree.attr.${k}`)}`)
+      .map((k) => `${tr[k]!.length} ${this.attr().names[k]}`)
       .join(' · ');
   });
 
-  // Another stage hands a new tree object with the same version: no reload (no loading flash).
-  private readonly version = computed(() => this.tree().version);
+  // Another stage hands a new tree object with the same version: no reload (no loading flash), unless the last load failed.
+  private loadedVersion: string | null = null;
 
   constructor() {
     effect(() => {
-      const version = this.version();
-      untracked(() => void this.load(version));
+      const version = this.tree().version;
+      untracked(() => {
+        if (version === this.loadedVersion && this.state().kind !== 'none') return;
+        this.loadedVersion = version;
+        void this.load(version);
+      });
     });
     const ro = new ResizeObserver((e) => this.width.set(Math.round(e[0]?.contentRect.width ?? 0)));
     inject(DestroyRef).onDestroy(() => ro.disconnect());
@@ -243,20 +256,34 @@ export class FollowTreeComponent {
       ro.observe(box);
       const w = this.width() || box.clientWidth;
       const t = this.tree();
-      const cls = tree.classes.find((c) => c.id === t.classId);
-      this.frame = paintStageTree(cv, w, box.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: cls?.startNode ?? null, set1: this.set1(), set2: this.set2(), set3: this.set3(), attrs: this.attrs() }, this.view());
+      const startNode = tree.classes.find((c) => c.id === t.classId)?.startNode ?? null;
+      const bar = this.bar()?.nativeElement;
+      const inset = bar ? bar.offsetTop + bar.offsetHeight + BAR_GAP : 0;
+      const paint = { tree, nodes: this.nodes(), before: this.before(), set1: this.set1(), set2: this.set2(), set3: this.set3(), attrs: this.attrs(), letters: this.attr().letters };
+      this.frame = paintStageTree(cv, w, box.clientHeight, { ...paint, startNode }, this.view(), inset);
       const abox = this.abox()?.nativeElement;
       const acv = this.acv()?.nativeElement;
-      const asc = this.ascId();
-      if (abox && acv && asc) {
-        ro.observe(abox);
-        this.aframe = paintStageTree(acv, abox.clientWidth, abox.clientHeight, { tree, nodes: this.nodes(), before: this.before(), startNode: ascendancyStartOf(tree, asc), ascendancy: asc });
-      }
+      const asc = this.ascendancy();
+      if (!abox || !acv || !asc) return;
+      ro.observe(abox);
+      this.ascFrame = paintStageTree(acv, abox.clientWidth, abox.clientHeight, { ...paint, startNode: ascendancyStartOf(tree, asc), ascendancy: asc });
+    });
+    // Once drawn its size is known: beside the mouse and inside the window.
+    afterRenderEffect(() => {
+      const h = this.hover();
+      const el = this.tipEl()?.nativeElement;
+      if (!h || !el) return;
+      if (!el.matches(':popover-open')) el.showPopover();
+      const { width, height } = el.getBoundingClientRect();
+      const roomRight = window.innerWidth - h.x - TIP_GAP - SCREEN_MARGIN;
+      const left = width <= roomRight ? h.x + TIP_GAP : Math.max(SCREEN_MARGIN, h.x - TIP_GAP - width);
+      const top = Math.max(SCREEN_MARGIN, Math.min(h.y + TIP_GAP, window.innerHeight - height - SCREEN_MARGIN));
+      if (left !== h.left || top !== h.top) this.hover.set({ ...h, left, top });
     });
   }
 
   protected toggleFull(): void {
-    this.tip.set(null);
+    this.hideTip();
     this.full.update((v) => !v);
   }
 
@@ -268,11 +295,31 @@ export class FollowTreeComponent {
     this.full.set(false);
   }
 
+  protected onAscMove(e: PointerEvent): void {
+    this.hoverAt(e, this.ascFrame);
+  }
+
+  protected hideTip(): void {
+    if (this.hover()) this.hover.set(null);
+  }
+
+  // The tooltip stays where it opened until the mouse reaches another point.
+  private hoverAt(e: PointerEvent, f = this.frame): void {
+    const box = e.currentTarget as HTMLElement;
+    if (!f || (e.target as HTMLElement).closest('.zoom')) return this.hideTip();
+    const r = box.getBoundingClientRect();
+    const id = nodeAt(f, box.clientWidth, box.clientHeight, e.clientX - r.left, e.clientY - r.top);
+    if (id == null) return this.hideTip();
+    if (this.hover()?.id === id) return;
+    this.hover.set({ id, x: e.clientX, y: e.clientY, left: e.clientX + TIP_GAP, top: e.clientY + TIP_GAP });
+  }
+
   protected onDouble(e: MouseEvent): void {
     if (!(e.target as HTMLElement).closest('.zoom')) this.fit();
   }
 
   protected fit(): void {
+    this.hideTip();
     this.view.set(null);
   }
 
@@ -289,6 +336,7 @@ export class FollowTreeComponent {
     const cur = this.current(f);
     const scale = Math.min(f.maxScale, Math.max(f.minScale, cur.scale * factor));
     if (scale === cur.scale) return;
+    this.hideTip();
     const w = box.clientWidth;
     const h = box.clientHeight;
     const mx = (at?.x ?? w / 2) - w / 2;
@@ -315,63 +363,17 @@ export class FollowTreeComponent {
   protected onMove(e: PointerEvent): void {
     const d = this.drag;
     const f = this.frame;
-    if (!d || d.id !== e.pointerId) {
-      this.hover(e, 'main');
-      return;
-    }
-    if (!f) return;
-    this.tip.set(null);
+    if (!d) return this.hoverAt(e);
+    if (d.id !== e.pointerId || !f) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!this.dragging() && Math.hypot(dx, dy) < 3) return;
     this.dragging.set(true);
+    this.hideTip();
     this.drag = { ...d, x: e.clientX, y: e.clientY };
     const cur = this.current(f);
     const unit = f.base * cur.scale;
     this.view.set({ scale: cur.scale, cx: cur.cx - dx / unit, cy: cur.cy - dy / unit });
-  }
-
-  protected onAscMove(e: PointerEvent): void {
-    this.hover(e, 'asc');
-  }
-
-  // The tooltip of the point under the mouse, or none.
-  private hover(e: PointerEvent, box: 'main' | 'asc'): void {
-    const tree = this.loaded();
-    const f = box === 'main' ? this.frame : this.aframe;
-    const el = e.currentTarget as HTMLElement;
-    if (!tree || !f || (e.target as HTMLElement).closest('.zoom, .tip')) return this.tip.set(null);
-    const r = el.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    const n = nodeAt(tree, f, el.clientWidth, el.clientHeight, x, y, box === 'asc' ? this.ascId() : null) as Pob2TreeNode | null;
-    if (!n || n.classesStart?.length || n.ascendancyStart) return this.tip.set(null);
-    if (this.tip()?.id === n.id && this.tip()?.box === box) return;
-    // Near the top it opens downwards, near the bottom upwards: the box cuts what goes past it.
-    const h = el.clientHeight;
-    const v = y < h / 3 ? 'down' : y > (h * 2) / 3 ? 'up' : 'mid';
-    this.tip.set({ box, x, y, flip: x > el.clientWidth / 2, v, ...this.describe(n) });
-  }
-
-  private describe(n: Pob2TreeNode): Omit<NodeTip, 'box' | 'x' | 'y' | 'flip' | 'v'> {
-    const t = (k: string) => this.i18n.t(k);
-    const kind = n.keystone ? 'keystone' : n.notable ? 'notable' : n.jewel ? 'jewel' : n.attribute ? 'attribute' : 'normal';
-    const tr = this.tree();
-    const pick = ATTRS.find((k) => tr[k]?.includes(n.id));
-    const taken = this.nodes().has(n.id);
-    const set = taken ? ([1, 2, 3] as const).find((k) => tr[`set${k}`]?.includes(n.id)) : undefined;
-    // Without a stage before, every point taken is just taken.
-    const state = !taken ? 'off' : set ? `set${set}` : !this.prevTree() ? 'taken' : this.before().has(n.id) ? 'kept' : 'new';
-    const stateText = set ? t(`follow.tree.set${set}`) : t(`follow.tree.tip.${state}`);
-    return {
-      id: n.id,
-      name: n.name || t('follow.tree.tip.' + kind),
-      kind: t(`follow.tree.tip.${n.ascendancy ? 'asc' : kind}`),
-      stats: n.stats ?? [],
-      pick: pick ? this.i18n.t('follow.tree.tip.pick', { attr: t(`follow.tree.attr.${pick}`) }) : '',
-      state,
-      stateText,
-    };
   }
 
   protected onUp(e: PointerEvent): void {

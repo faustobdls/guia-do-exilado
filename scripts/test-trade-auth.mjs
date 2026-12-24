@@ -83,7 +83,7 @@ function setup({ days, saved, legacy, answer, endsSession = true } = {}) {
   };
   if (saved) put('secret', '.pathofexile2.com', saved);
   if (legacy) put('old-site', '.pathofexile.com', legacy);
-  const shared = { config: { price: days === undefined ? {} : { sessionDays: days } } };
+  const shared = { trade: null, config: { price: days === undefined ? {} : { sessionDays: days } } };
   // A fresh copy for each test: the module keeps its session state.
   delete require.cache[AUTH_FILE];
   const auth = requireMain('trade/trade-auth.cjs', {

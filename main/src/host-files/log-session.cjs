@@ -35,6 +35,8 @@ async function resolveLogFile() {
 
 function createWatcher() {
   watcher = new LogWatcher((ev) => {
+    // Whispers go only to the trade requests card: chat stays out of the other windows.
+    if (ev.type === 'whisper') return void require('../trade/trade-requests-ipc.cjs').onWhisper(ev);
     if (ev.type === 'area') {
       shared.game.hasArea = true;
       shared.game.atLogin = false;
@@ -120,4 +122,6 @@ function registerLogIpc() {
   });
 }
 
-Object.assign(exports, { createWatcher, stopWatcher, startWatcher, registerLogIpc });
+const hasLogFile = () => !!watcher?.file;
+
+Object.assign(exports, { hasLogFile, createWatcher, stopWatcher, startWatcher, registerLogIpc });

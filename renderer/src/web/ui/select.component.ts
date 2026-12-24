@@ -1,12 +1,15 @@
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from './icon.component';
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 
 export interface SelectOption {
   value: string | number;
   label: string;
   image?: string;
 }
+
+// Gap kept from the window edge.
+const EDGE = 8;
 
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 
@@ -24,7 +27,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       @if (current()?.image; as img) {
         <img class="img" [src]="img" alt="" />
       }
-      <span class="lbl">{{ current()?.label ?? placeholder() }}</span>
+      <span #lbl class="lbl" [title]="cut() ? (current()?.label ?? placeholder()) : ''" (mouseenter)="cut.set(lbl.scrollWidth > lbl.clientWidth)">{{ current()?.label ?? placeholder() }}</span>
       <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
     @if (open()) {
@@ -66,7 +69,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
       justify-content: space-between;
       gap: 12px;
       width: 100%;
-      min-width: 160px;
+      min-width: var(--select-min, 160px);
       height: 2.5rem;
       padding: 0 14px 0 16px;
       font-size: var(--fs-md);
@@ -96,7 +99,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
     }
     .sel.compact {
       min-width: 0;
-      height: 2rem;
+      height: var(--select-h, 2rem);
       gap: 8px;
       padding: 0 10px 0 12px;
       font-size: var(--fs-sm);
@@ -140,6 +143,8 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
     .panel {
       position: fixed;
       z-index: 10000;
+      box-sizing: border-box;
+      max-width: calc(100vw - 16px);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -233,6 +238,7 @@ const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true
 })
 export class SelectComponent {
   private host = inject(ElementRef<HTMLElement>);
+  private injector = inject(Injector);
 
   readonly options = input<SelectOption[]>([]);
   readonly value = input<string | number | null>(null);
@@ -245,6 +251,7 @@ export class SelectComponent {
   readonly valueChange = output<string | number>();
 
   protected readonly open = signal(false);
+  protected readonly cut = signal(false);
   // Ids tie the highlighted option to the button for screen readers.
   private static seq = 0;
   protected readonly uid = `app-select-${++SelectComponent.seq}`;
@@ -287,8 +294,18 @@ export class SelectComponent {
     const idx = this.sorted().findIndex((o) => o.value === this.value());
     this.active.set(Math.max(0, idx));
     this.open.set(true);
+    // The list can be wider than its button: its real width is known only after it shows.
+    afterNextRender(() => this.keepInside(), { injector: this.injector });
     if (this.searchable()) setTimeout(() => (this.host.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.srch input')?.focus());
     setTimeout(() => (this.host.nativeElement as HTMLElement).querySelector('li.hl')?.scrollIntoView({ block: 'nearest' }));
+  }
+
+  private keepInside(): void {
+    const w = (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('.panel')?.offsetWidth ?? 0;
+    const p = this.pos();
+    if (p.left + w <= window.innerWidth - EDGE) return;
+    const right = Math.min(p.left + p.width, window.innerWidth - EDGE);
+    this.pos.set({ ...p, left: Math.max(EDGE, right - w) });
   }
 
   private close(): void {

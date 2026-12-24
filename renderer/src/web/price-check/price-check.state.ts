@@ -1,13 +1,19 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { parseItem, type ParsedItem } from '../../parser/item-parser';
+import { modifiersPage, parseItem, type ParsedItem } from '../../parser/item-parser';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { IconsService } from '../background/icons.service';
+import { FollowGemData } from '../builds/follow/card/follow-gem-data';
+import { FollowArtService } from '../builds/follow/follow-art.service';
 import { I18n } from '../i18n/i18n';
 import { ItemLangService } from '../item-check/item-lang.service';
+import { tierCount } from '../item-check/mod-tiers';
+import { classTiers, craftSlug } from '../item-check/mod-tiers-data';
 import { buildPlan } from './filters/create-plan';
+import type { TierCounter } from './filters/create-stat-filters';
 import { GameTextService } from './game-text.service';
 import type { ItemFilterState, ListedOption, Listing, PricePlan } from './filters/interfaces';
+import { itemHead } from './header/item-head';
 import { CATALYSTS, applyCatalyst, catalystAmounts, type CatalystType } from './item-editor/price-catalyst';
 import { socketedAugments } from './item-editor/price-extraction';
 import { PriceDataService, type AnointData, type Augment } from './trade/price-data.service';
@@ -28,8 +34,18 @@ export class PriceCheckState {
   private game = inject(GameTextService);
   private readonly iconsReady = inject(IconsService).load();
 
+  constructor() {
+    // Item pictures: loaded with the hidden window, so the first check already has them.
+    inject(FollowArtService).load();
+    inject(FollowGemData).load();
+  }
+
   readonly item = signal<ParsedItem | null>(null);
   readonly plan = signal<PricePlan | null>(null);
+  readonly head = computed(() => {
+    const p = this.plan();
+    return p ? itemHead(p, this.item()?.name || this.item()?.base || '') : null;
+  });
   readonly listing = signal<Listing>('securable');
   readonly dirty = signal(false);
   readonly preparing = signal(false);
@@ -41,6 +57,7 @@ export class PriceCheckState {
   readonly collapsed = signal(false);
   readonly dd = signal<'' | 'listing' | 'listed' | 'currency'>('');
   readonly totalCount = computed(() => this.plan()?.stats.length ?? 0);
+  readonly hiddenCount = computed(() => (this.plan()?.stats ?? []).filter((s) => s.hidden).length);
   readonly anoints = signal<AnointData | null>(null);
 
   readonly catOpen = signal(false);
@@ -99,10 +116,14 @@ export class PriceCheckState {
 
   private async loadExtraction(it: ParsedItem): Promise<void> {
     if (!it.mods.some((m) => m.kind === 'rune')) return;
-    if (!this.augAll().length) this.augAll.set(await this.data.augments());
-    const league = this.svc.league();
-    const prices = await this.svc.loadAugmentPrices();
-    if (league === this.svc.league()) this.augPrices.set(prices);
+    try {
+      if (!this.augAll().length) this.augAll.set(await this.data.augments());
+      const league = this.svc.league();
+      const prices = await this.svc.loadAugmentPrices();
+      if (league === this.svc.league()) this.augPrices.set(prices);
+    } catch {
+      // Optional extra: the check works without the rune extraction hint.
+    }
   }
 
   readonly broadPct = computed(() => 10);
@@ -166,14 +187,15 @@ export class PriceCheckState {
     this.listing.set(this.cfg.config().price.listing);
     this.svc.syncLeague();
     this.preparing.set(true);
-    const err = await this.svc.prepare();
+    const [err, tiersOf] = await Promise.all([this.svc.prepare(), this.loadTiers(parsed)]);
     if (check !== this.checkNo) return;
     this.preparing.set(false);
     if (err) {
       this.problem.set(err);
       return;
     }
-    const plan = this.withDefaults(buildPlan(parsed, this.data, this.rangePct()));
+    this.tiersOf = tiersOf;
+    const plan = this.withDefaults(buildPlan(parsed, this.data, this.rangePct(), 'pseudo', tiersOf));
     this.plan.set(plan);
     // Lines the site did not recognise go to debug.log, so a player's report shows which mod failed.
     const fresh = plan.unmatched.filter((text) => !this.loggedUnmatched.has(text));
@@ -181,7 +203,10 @@ export class PriceCheckState {
     if (fresh.length) bridge.price.logUnmatched(fresh.map((text) => ({ id: parsed.itemClass, text })));
     void this.loadExtraction(parsed);
     if (plan.stats.some((s) => s.tag === 'enchant')) {
-      void this.data.anoints().then((a) => this.anoints.set(a));
+      this.data.anoints().then(
+        (a) => this.anoints.set(a),
+        () => undefined,
+      );
       void this.svc.loadOils();
     }
     if (plan.mode === 'unsupported') {
@@ -189,6 +214,15 @@ export class PriceCheckState {
       return;
     }
     await this.search();
+  }
+
+  // Tier counts of the item's class, for choosing the mods that start checked; undefined = turned off.
+  private tiersOf: TierCounter | undefined;
+
+  private async loadTiers(item: ParsedItem): Promise<TierCounter | undefined> {
+    if (this.cfg.config().price.bestMods === false || item.rarity !== 'Rare') return undefined;
+    const index = await classTiers(craftSlug(modifiersPage(item)));
+    return (text, tier) => (index ? tierCount(index, text, tier) : null);
   }
 
   private withDefaults(plan: PricePlan): PricePlan {
@@ -203,7 +237,7 @@ export class PriceCheckState {
     this.augPicked.set('');
     this.built.update((n) => n + 1);
     const prev = this.plan()?.filters;
-    const next = this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset));
+    const next = this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset, this.tiersOf));
     const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
     this.plan.set(prev ? { ...next, filters: { ...next.filters, ...picked, currency: prev.currency, listed: prev.listed } } : next);
   }

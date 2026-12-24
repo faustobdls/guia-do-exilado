@@ -18,11 +18,17 @@ export const routes: Routes = [
   // --- slot: tree ---
   { path: 'tree', loadComponent: () => import('./passive-tree/tree-overlay.component').then((m) => m.TreeOverlayComponent) },
 
+  // --- slot: whiteboard ---
+  { path: 'whiteboard', loadComponent: () => import('./whiteboard/whiteboard-overlay.component').then((m) => m.WhiteboardOverlayComponent) },
+
   // --- slot: stash ---
   { path: 'stash-prices', loadComponent: () => import('./stash-prices/stash-overlay.component').then((m) => m.StashOverlayComponent) },
 
   // --- slot: runes ---
   { path: 'runes', loadComponent: () => import('./runes/runes-overlay.component').then((m) => m.RunesOverlayComponent) },
+
+  // --- slot: rewards ---
+  { path: 'rewards', loadComponent: () => import('./rewards-scan/rewards-overlay.component').then((m) => m.RewardsOverlayComponent) },
 
   // --- slot: follow ---
   { path: 'follow', loadComponent: () => import('./builds/follow/card/follow-card.component').then((m) => m.FollowCardComponent) },
@@ -34,6 +40,9 @@ export const routes: Routes = [
   // --- slot: castles ---
   { path: 'castles-card', loadComponent: () => import('./castles/castles-card.component').then((m) => m.CastlesCardComponent) },
 
+  // --- slot: treq ---
+  { path: 'trade-requests-card', loadComponent: () => import('./trade-requests/requests-card.component').then((m) => m.RequestsCardComponent) },
+
   {
     path: '',
     loadComponent: () => import('./shell/shell.component').then((m) => m.ShellComponent),
@@ -42,6 +51,8 @@ export const routes: Routes = [
       { path: 'campanha', loadComponent: () => import('./leveling/campaign.component').then((m) => m.CampaignComponent) },
       { path: 'atos', redirectTo: 'campanha' },
       { path: 'mapas', redirectTo: () => inject(Router).parseUrl('/regex?type=maps') },
+      { path: 'historico-mapas', loadComponent: () => import('./map-check/atlas.component').then((m) => m.AtlasComponent) },
+      { path: 'sessoes', loadComponent: () => import('./map-check/sessions.component').then((m) => m.SessionsComponent) },
       { path: 'guias', loadComponent: () => import('./guides/guides.component').then((m) => m.GuidesComponent) },
       {
         path: 'builds',
@@ -50,9 +61,11 @@ export const routes: Routes = [
         loadComponent: () => import('./builds/builds.component').then((m) => m.BuildsComponent),
       },
       { path: 'minha-build', loadComponent: () => import('./my-build/my-build.component').then((m) => m.MyBuildComponent) },
+      { path: 'meu-personagem', loadComponent: () => import('./my-character/my-character.component').then((m) => m.MyCharacterComponent) },
       { path: 'economia', loadComponent: () => import('./economy/economy.component').then((m) => m.EconomyComponent) },
+      { path: 'patrimonio', loadComponent: () => import('./patrimony/patrimony.component').then((m) => m.PatrimonyComponent) },
       { path: 'filtro', loadComponent: () => import('./lootfilter/lootfilter.component').then((m) => m.LootfilterComponent) },
-      { path: 'upgrader', loadComponent: () => import('./upgrader/pob-builds.component').then((m) => m.PobBuildsComponent) },
+      { path: 'upgrader', loadComponent: () => import('./upgrader/upgrader.component').then((m) => m.UpgraderComponent) },
       { path: 'craft', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=craft') },
       { path: 'macros-chat', redirectTo: () => inject(Router).parseUrl('/ferramentas?tab=macros') },
       // --- slot: anoints --- (Anoints is a tab inside Tools: /ferramentas?tab=anoints, see tools.component.ts)

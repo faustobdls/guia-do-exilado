@@ -230,7 +230,7 @@ export function searchSteps(total: number, keys: number): SearchStep[] {
 // A level more or less is another price: small whole numbers only go down when the range takes a full point.
 export function minimumFor(value: number, range: number): number {
   if (Number.isInteger(value) && value > 0 && value < 10) return Math.ceil(value * (1 - range / 100) - 1e-9);
-  return withRange(value, range).min;
+  return withRange(value, range).min ?? value;
 }
 
 // The key mods plus "at least N of the others". `simple`: one id per mod, for when the site says the search is too complex.
