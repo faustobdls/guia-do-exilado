@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -12,6 +12,7 @@ import { LevelService } from '../leveling/level.service';
 import { LogWatcherService } from '../background/log-watcher.service';
 import { TimerService } from '../leveling/timer.service';
 import { MapTrackerService } from '../map-check/map-tracker.service';
+import { SessionRecapComponent } from '../map-check/session-recap.component';
 import { LootfilterNoticeService } from '../lootfilter/lootfilter-notice.service';
 import { ToolsService } from '../tools/tools.service';
 import { UpdateService } from '../background/update.service';
@@ -23,19 +24,20 @@ import { PartnerBadgeComponent } from '../ui/partner-badge.component';
 import { IntroComponent } from '../ui/intro.component';
 import { CraftDataService } from '../craft/craft-data.service';
 import { CastlesService } from '../castles/castles.service';
-import { CastlesCrestComponent } from '../castles/castles-art.component';
 import { MotionService } from '../ui/motion.service';
 import { SlideIndicatorDirective } from '../ui/slide-indicator.directive';
-import { NAV_GROUPS, NavGroup, NavGroupId, NavLink, findNav, linkKey } from './nav-groups';
+import { CASTLES, NAV_GROUPS, NavLink, findNav, linkKey } from './nav-groups';
 
 // Same limits as appZoom() in main/src/windowing/zoom.cjs.
 const MIN_SCALE = 0.8;
 const MAX_SCALE = 1.6;
 const CAPTION_BUTTONS_PX = 138;
+// Screens outside the menu still name themselves in the bar on top.
+const LONE_PAGES: Readonly<Record<string, string>> = { '/configuracoes': 'nav.settings' };
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, CastlesCrestComponent, SlideIndicatorDirective],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TPipe, IconComponent, EmblemComponent, ChannelBadgeComponent, PartnerBadgeComponent, IntroComponent, SlideIndicatorDirective, SessionRecapComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
@@ -58,25 +60,25 @@ export class ShellComponent {
   });
 
   protected openProblem(): void {
-    void this.router.navigateByUrl('/ajuda?tab=inicio');
+    void this.router.navigateByUrl('/ajuda?v=fix');
   }
   // Injected here so alarms keep counting and ringing without opening the tab.
   private readonly tools = inject(ToolsService);
   private readonly widgetSync = inject(WidgetSyncService);
-  // Records map runs even without opening the tab.
+  // Records map runs even without opening the Map history screen.
   private readonly mapTracker = inject(MapTrackerService);
   protected readonly lootfilterNotice = inject(LootfilterNoticeService);
-  // The Castles button shows only while the league has a castle war.
+  // The Castles entry shows only while the league has a castle war.
   protected readonly castles = inject(CastlesService);
 
   // The three window buttons are 138 window pixels; the page zoom (interface scale) shrinks that in CSS pixels.
   private readonly cfgSvc = inject(ConfigService);
   protected readonly captionWidth = computed(() => CAPTION_BUTTONS_PX / Math.max(MIN_SCALE, Math.min(MAX_SCALE, Number(this.cfgSvc.config().ui.appScale) || 1)));
 
-  protected readonly castlesUnderAttack = computed(() => this.castles.mine().some((c) => c.underAttack));
+  protected readonly castlesAttacked = computed(() => this.castles.mine().filter((c) => c.underAttack).length);
 
-  // One row: the four groups, or the screens of the open group with a Back button.
   protected readonly groups = NAV_GROUPS;
+  protected readonly CASTLES = CASTLES;
   private readonly url = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
@@ -84,22 +86,31 @@ export class ShellComponent {
     ),
     { initialValue: this.router.url },
   );
-  protected readonly current = computed(() => {
+  private readonly path = computed(() => {
     const tree = this.router.parseUrl(this.url());
     const segments = tree.root.children['primary']?.segments ?? [];
-    return findNav('/' + segments.map((s) => s.path).join('/'), tree.queryParamMap.get('tab'));
+    return { path: '/' + segments.map((s) => s.path).join('/'), tab: tree.queryParamMap.get('tab') };
   });
-  // null = the groups are showing; otherwise the open group's screens are.
-  private readonly openId = signal<NavGroupId | null>(null);
-  protected readonly openGroup = computed(() => this.groups.find((g) => g.id === this.openId()) ?? null);
+  protected readonly current = computed(() => findNav(this.path().path, this.path().tab));
+  protected readonly crumb = computed(() => {
+    const cur = this.current();
+    if (cur) return { group: cur.group.label, page: cur.link.label };
+    const lone = LONE_PAGES[this.path().path];
+    return lone ? { group: 'nav.group.app', page: lone } : null;
+  });
   protected readonly linkKey = linkKey;
+  // The menu is icons only and opens over the screen on hover, unless the player pins it open.
+  protected readonly mini = computed(() => false);
+  private readonly pinned = computed(() => !!this.cfgSvc.config().ui.sidePinned);
+  protected readonly autoMini = computed(() => !this.pinned());
+  protected readonly footLabel = computed(() => (this.autoMini() ? 'nav.pin' : 'nav.collapse'));
 
   constructor() {
     // First run: the Help start page opens with the welcome.
     const cfg = inject(ConfigService);
     const welcome = effect(() => {
       if (!cfg.loaded()) return;
-      if (!cfg.config().ui.welcomed) void this.router.navigateByUrl('/ajuda?tab=inicio');
+      if (!cfg.config().ui.welcomed) void this.router.navigateByUrl('/ajuda');
       welcome.destroy();
     });
     inject(MotionService).start();
@@ -107,11 +118,6 @@ export class ShellComponent {
     inject(FollowService).init();
     this.lootfilterNotice.init();
     this.castles.init();
-    // Opening a screen (click, shortcut or link) shows its group's screens; Back is a view change only.
-    effect(() => {
-      const cur = this.current();
-      if (cur) this.openId.set(cur.group.id);
-    });
     const pob = inject(PobService);
     const unsub = bridge.pobTrader.onOpenFromItem((payload) => {
       if (!payload?.raw) return;
@@ -130,12 +136,8 @@ export class ShellComponent {
     });
   }
 
-  protected showGroup(group: NavGroup): void {
-    this.openId.set(group.id);
-  }
-
-  protected backToGroups(): void {
-    this.openId.set(null);
+  protected toggleSide(): void {
+    this.cfgSvc.patch('ui', { sidePinned: this.autoMini(), sideMini: false });
   }
 
   protected isActive(link: NavLink): boolean {

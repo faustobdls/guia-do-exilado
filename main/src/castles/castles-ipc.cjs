@@ -9,9 +9,8 @@ const { JsonStore } = require('../host-files/store.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const castlesWindow = require('../windowing/castles-window.cjs');
-const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, isMine, cleanAccount, LEAGUE_RE } = require('./castles.cjs');
+const { CastlesWatcher, NotifyOnce, countFactions, pickNotifications, pickAlerts, isMine, cleanAccount, cleanLeague, LEAGUE_RE } = require('./castles.cjs');
 const { CastlesHistory } = require('./castles-history.cjs');
-const tradeAuth = require('../trade/trade-auth.cjs');
 
 // The league the API answered for on 17/12/2026; used while the price check follows the suggested league.
 const DEFAULT_LEAGUE = 'Conquerors of Wraeclast';
@@ -25,30 +24,8 @@ function cfg() {
   return shared.config?.castles || {};
 }
 
-// Account picked from the trade login when the player typed none (castles or price check).
-let tradeAccount = '';
-
-// The trade profile link writes Name-1234; the castle file uses Name#1234.
-function profileToAccount(profile) {
-  const m = /^(.+)-(\d{4})$/.exec(String(profile || '').trim());
-  return m ? `${m[1]}#${m[2]}` : '';
-}
-
 function account() {
-  return cleanAccount(cfg().account) || cleanAccount(shared.config?.price?.accountName) || tradeAccount;
-}
-
-async function refreshTradeAccount() {
-  try {
-    const s = await tradeAuth.status();
-    const next = s.loggedIn ? cleanAccount(profileToAccount(s.account)) : '';
-    if (next === tradeAccount) return;
-    tradeAccount = next;
-    watcher?.update();
-    push();
-  } catch (err) {
-    dlog('castelos: conta do trade não veio', { msg: String(err?.message || err).slice(0, 120) });
-  }
+  return cleanAccount(cfg().account) || cleanAccount(shared.config?.price?.accountName);
 }
 
 function currentLeague() {
@@ -79,7 +56,7 @@ function errorText(code) {
 function state() {
   const v = watcher.view();
   const h = history.view(v.league);
-  const s = { status: v.status, league: v.league, leagues: v.leagues, updatedAt: v.updatedAt, fetchedAt: v.fetchedAt, nextAt: v.nextAt, castles: v.castles, events: h.events, dayStart: h.dayStart, account: account() };
+  const s = { status: v.status, league: v.league, leagues: v.leagues, updatedAt: v.updatedAt, fetchedAt: v.fetchedAt, nextAt: v.nextAt, readyAt: v.readyAt, castles: v.castles, events: h.events, dayStart: h.dayStart, account: account(), known: history.has(v.league || cleanLeague(currentLeague())) };
   return v.status === 'error' ? { ...s, error: errorText(v.error) } : s;
 }
 
@@ -96,13 +73,29 @@ function push() {
   castlesWindow.updateCastlesCard(cardState());
 }
 
-function onUpdate({ league, castles, events }) {
-  void refreshTradeAccount();
+function onUpdate({ league, castles, events, near = [], friends = [] }) {
   history.record(league, events, castles);
   if (league !== watcher.league) return;
   const list = pickNotifications(events, castles, cfg(), notified);
   if (events.some((e) => e.mine && (e.kind === 'lost' || e.kind === 'attacked'))) castlesWindow.resetCastlesDismissed();
   for (const ev of list) notifyEvent(ev);
+  for (const a of pickAlerts(near, 'near', cfg(), notified)) notifyNear(a);
+  for (const a of pickAlerts(friends, 'friend', cfg(), notified)) notifyFriend(a);
+}
+
+function show(title, body) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body });
+  n.on('click', openTab);
+  n.show();
+}
+
+function notifyNear(a) {
+  show(tr('A guerra chegou perto', 'The war is getting close'), tr(`O Castelo ${a.index}, vizinho do seu, agora é dos ${a.faction}.`, `Castle ${a.index}, next to yours, now belongs to the ${a.faction}.`));
+}
+
+function notifyFriend(a) {
+  show(tr(`${a.account} perdeu um castelo`, `${a.account} lost a castle`), tr(`O Castelo ${a.index} agora é dos ${a.faction}.`, `Castle ${a.index} now belongs to the ${a.faction}.`));
 }
 
 function notifyEvent(ev) {
@@ -170,6 +163,7 @@ function registerCastlesIpc() {
     log: dlog,
     getLeague: currentLeague,
     getAccount: account,
+    getFollowed: () => cfg().follow,
     wants,
     onUpdate,
     onChange: push,
@@ -193,7 +187,6 @@ function registerCastlesIpc() {
     watcher.update();
     if (!watching) return;
     void candidateLeagues().then((list) => watcher.checkLeagues(list));
-    void refreshTradeAccount();
   });
   ipcMain.on('castles:open-tab', () => openTab());
   castlesWindow.registerCastlesWindowIpc();

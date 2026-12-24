@@ -1,3 +1,5 @@
+import { modHeader } from './item-lang';
+
 type Rarity = 'Normal' | 'Magic' | 'Rare' | 'Unique' | 'Currency' | 'Gem' | string;
 type ModKind = 'prefix' | 'suffix' | 'implicit' | 'unique' | 'rune' | 'enchant' | 'desecrated' | 'explicit';
 
@@ -54,11 +56,13 @@ export interface ParsedItem {
   prefixes: number;
   suffixes: number;
   maxAffixes: number;
+  // Unrevealed desecrated mods ("Desecrated Prefix"): no text to search, only how many.
+  veiled?: number;
 }
 
 const SEP = /^-{8}$/;
-const CANNOT_USE = /^(You cannot use this item\. Its stats will be ignored\.?|Você não pode usar este item\. Os efeitos serão ignorados\.?)$/;
-const HEADER = /^\{\s*([A-Za-z ]*?)\s*Modifier(?:\s+"([^"]+)")?(?:\s*\((?:Tier|Rank):\s*(\d+)\))?(?:\s*—\s*(.+?))?\s*\}$/i;
+export const CANNOT_USE = /^(You cannot use this item\. Its stats will be ignored\.?|Você não pode usar este item\. Os efeitos serão ignorados\.?)$/;
+const HEADER = /^\{\s*([A-Za-z ]*?)\s*Modifier(?:\s+"([^"]*)")?(?:\s*\((?:Tier|Rank):\s*(\d+)\))?(?:\s*—\s*(.+?))?\s*\}$/i;
 
 function headerKind(words: string): { kind: ModKind; origin: ModOrigin } {
   const w = words.toLowerCase();
@@ -79,12 +83,13 @@ function scaleByQuality(parts: ModPart[], tags: string | undefined): void {
   scaleParts(parts, parseFloat(m[1]));
 }
 
-// Rounds like the game.
+// The game drops the fraction: +3 with 20% stays +3 (3.6), 79 shows 94 (94.8).
 export function scaleParts(parts: ModPart[], pct: number): void {
   const k = 1 + pct / 100;
   const scale = (v: number, dp: number) => {
     const f = 10 ** dp;
-    return Math.round(v * k * f) / f;
+    // The tiny push keeps 55 × 1.2 = 65.99999 at 66.
+    return Math.trunc(v * k * f + Math.sign(v) * 1e-6) / f;
   };
   if (!parts.some((x) => x.value !== undefined)) {
     for (const p of parts) {
@@ -128,6 +133,7 @@ function parseLine(line: string): { parts: ModPart[]; rolls: number[] } {
 }
 
 const UNSCALABLE = /\s+—\s+Unscalable Value$/;
+const VEILED = /^Desecrated (Prefix|Suffix)$/;
 
 // Like EE2: reminder text in parentheses may span several lines.
 function dropReminders(lines: string[]): string[] {
@@ -140,7 +146,8 @@ function dropReminders(lines: string[]): string[] {
   });
 }
 
-const LEGACY_RANGE = /\s*\((?:[^\d()\s]+)-(?:[^\d()\s]+)\)/;
+// Like EE2: textual ranges "(Amethyst-Topaz)", "(...)" and an empty "()" are not part of the mod text.
+const LEGACY_RANGE = /\s*\((?:\.\.\.|[^\d()\s]+-[^\d()\s]+)?\)/;
 
 function cleanSuffix(line: string): { text: string; kind?: ModKind } {
   const m = /\s\((implicit|rune|enchant|desecrated|crafted|fractured)\)$/i.exec(line);
@@ -244,13 +251,14 @@ export function parseItem(raw: string): ParsedItem | null {
       item.advanced = true;
       let cur: ItemMod | null = null;
       for (const l of dropReminders(sec)) {
-        const en = ENHANCEMENT.exec(l);
+        const header = modHeader(l);
+        const en = ENHANCEMENT.exec(header);
         if (en) {
           cur = { kind: 'enchant', origin: /^corruption/i.test(en[1]) ? 'corrupted' : undefined, tags: en[2], lines: [] };
           item.mods.push(cur);
           continue;
         }
-        const h = HEADER.exec(l);
+        const h = HEADER.exec(header);
         if (h) {
           const { kind, origin } = headerKind(h[1] || '');
           cur = { kind, origin, name: h[2], tier: h[3] ? Number(h[3]) : undefined, tags: h[4], lines: [] };
@@ -266,6 +274,10 @@ export function parseItem(raw: string): ParsedItem | null {
         if (!cur) {
           cur = { kind: 'explicit', lines: [] };
           item.mods.push(cur);
+        }
+        if (VEILED.test(l)) {
+          item.veiled = (item.veiled ?? 0) + 1;
+          continue;
         }
         const unscalable = UNSCALABLE.test(l);
         const { text: t } = cleanSuffix(l.replace(UNSCALABLE, '').replace(LEGACY_RANGE, ''));
@@ -303,8 +315,16 @@ export function parseItem(raw: string): ParsedItem | null {
     }
 
     const modLines = dropReminders(sec);
-    if (modLines.length && modLines.every((l) => /\d|\(implicit\)|\(rune\)|\(enchant\)/.test(l))) {
+    // Plain copy: a mod section has numbers; flavour and usage text do not. Rare and magic items have no flavour text,
+    // so there one line with a number is enough ("Area has patches of Chilled Ground" on a waystone).
+    const isMod = (l: string) => /\d|\(implicit\)|\(rune\)|\(enchant\)/.test(l) || VEILED.test(l);
+    const loose = /^(Normal|Magic|Rare)$/.test(item.rarity);
+    if (modLines.length && (loose ? modLines.some(isMod) : modLines.every(isMod))) {
       for (const l of modLines) {
+        if (VEILED.test(l)) {
+          item.veiled = (item.veiled ?? 0) + 1;
+          continue;
+        }
         const { text: t, kind } = cleanSuffix(l.replace(LEGACY_RANGE, ''));
         const { parts } = parseLine(t);
         item.mods.push({ kind: kind ?? (item.rarity === 'Unique' ? 'unique' : 'explicit'), lines: [parts] });

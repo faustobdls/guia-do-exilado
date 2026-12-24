@@ -8,7 +8,12 @@ import { ROOT, requireMain } from './fixtures/test-harness.mjs';
 const require = createRequire(import.meta.url);
 const AUTH_FILE = path.join(ROOT, 'main', 'src', 'trade', 'trade-auth.cjs');
 const DAY = 24 * 60 * 60;
-const SITE = 'https://www.pathofexile.com';
+const SITE = 'https://pathofexile2.com';
+const LEGACY = 'https://www.pathofexile.com';
+const IGNORE = `${SITE}/api/trade/ignore`;
+const siteOf = (domain) => (/(^|\.)pathofexile2\.com$/.test(domain) ? SITE : LEGACY);
+// The fake jar holds one session cookie per site.
+const keyOf = (c) => `${siteOf(c.domain)} ${c.name}`;
 let checked = 0;
 let errors = 0;
 async function test(name, fn) {
@@ -27,9 +32,9 @@ const redirected = () => {
 const settle = () => new Promise((r) => setTimeout(r, 5));
 const nowS = () => Math.floor(Date.now() / 1000);
 
-function setup({ days, saved, answer, endsSession = true } = {}) {
+function setup({ days, saved, legacy, answer, endsSession = true } = {}) {
   const log = [];
-  const valid = new Set(['secret']);
+  const valid = new Set(['secret', 'old-site']);
   const requests = [];
   const sessions = new Map();
   const makeSession = (partition) => {
@@ -46,45 +51,54 @@ function setup({ days, saved, answer, endsSession = true } = {}) {
       clearStorageData: async () => jar.clear(),
       cookies: {
         on: (_ev, fn) => listeners.push(fn),
-        get: async ({ name }) => [...jar.values()].filter((c) => !name || c.name === name),
+        get: async ({ name, url }) => [...jar.values()].filter((c) => (!name || c.name === name) && (!url || siteOf(c.domain) === new URL(url).origin)),
         flushStore: async () => {},
-        set: async ({ url: _url, ...c }) => {
-          const cookie = { domain: 'www.pathofexile.com', hostOnly: !c.domain, ...c, session: !c.expirationDate };
-          jar.set(c.name, cookie);
+        set: async ({ url, ...c }) => {
+          const cookie = { domain: new URL(url ?? SITE).hostname, hostOnly: !c.domain, ...c, session: !c.expirationDate };
+          assert.equal(siteOf(cookie.domain), new URL(url ?? siteOf(cookie.domain)).origin, 'cookie written for its own site');
+          jar.set(keyOf(cookie), cookie);
           for (const fn of listeners) fn({}, cookie, 'explicit', false);
         },
       },
       fetch: async (url) => {
         requests.push({ url, partition });
         if (answer) return answer(url);
-        const id = jar.get('POESESSID')?.value;
+        const site = new URL(url).origin;
+        const id = jar.get(`${site} POESESSID`)?.value;
         if (/\/logout/.test(url)) {
           if (endsSession) valid.delete(id);
           return redirected();
         }
+        // The new site's pages answer 200 to anyone: only the API tells.
+        if (site === SITE) return new Response('', { status: url !== IGNORE || valid.has(id) ? 200 : 401 });
         return valid.has(id) ? new Response('<a href="/logout?check=1&amp;x=2">', { status: 200 }) : redirected();
       },
     };
   };
   const fromPartition = (p) => sessions.get(p) ?? sessions.set(p, makeSession(p)).get(p);
   const main = fromPartition('persist:ggg-trade');
-  if (saved) main.jar.set('POESESSID', { name: 'POESESSID', value: 'secret', domain: '.pathofexile.com', path: '/', secure: true, httpOnly: true, ...saved });
-  const shared = { config: { price: days === undefined ? {} : { sessionDays: days } } };
+  const put = (value, domain, extra) => {
+    const c = { name: 'POESESSID', value, domain, path: '/', secure: true, httpOnly: true, ...extra };
+    main.jar.set(keyOf(c), c);
+  };
+  if (saved) put('secret', '.pathofexile2.com', saved);
+  if (legacy) put('old-site', '.pathofexile.com', legacy);
+  const shared = { trade: null, config: { price: days === undefined ? {} : { sessionDays: days } } };
   // A fresh copy for each test: the module keeps its session state.
   delete require.cache[AUTH_FILE];
   const auth = requireMain('trade/trade-auth.cjs', {
     electron: { session: { fromPartition }, BrowserWindow: class {}, shell: {} },
-    real: ['app/security.cjs'],
+    real: ['app/security.cjs', 'trade/trade-site.cjs'],
     stubs: { 'app/shared.cjs': shared, 'app/debug-log.cjs': { dlog: (...a) => log.push(JSON.stringify(a)) }, 'app/lang.cjs': { tr: (a) => a } },
   });
-  return { auth, main, shared, requests, sessions, log, cookie: () => main.jar.get('POESESSID') };
+  return { auth, main, shared, requests, sessions, log, cookie: (site = SITE) => main.jar.get(`${site} POESESSID`) };
 }
 const near = (got, days) => assert.ok(Math.abs(got - (nowS() + days * DAY)) < 5, `${(got - nowS()) / DAY} dias, esperado ${days}`);
 
 await test('by default the login is saved for 90 days', async () => {
   const t = setup();
   const ses = t.auth.authSession();
-  await ses.cookies.set({ name: 'POESESSID', value: 'secret', domain: '.pathofexile.com', path: '/' });
+  await ses.cookies.set({ name: 'POESESSID', value: 'secret', domain: '.pathofexile2.com', path: '/' });
   await settle();
   near(t.cookie().expirationDate, 90);
 });
@@ -115,12 +129,40 @@ await test('picking another time applies to the login already saved', async () =
   near(t.cookie().expirationDate, 30);
 });
 
-await test('sign-out ends the session on the site with its own link and checks it', async () => {
+await test('the time also applies to the old site, where the filter pages live', async () => {
+  const t = setup({ days: 7, saved: { session: true }, legacy: { session: false, expirationDate: nowS() + 80 * DAY } });
+  t.auth.authSession();
+  await settle();
+  near(t.cookie(LEGACY).expirationDate, 7);
+  near(t.cookie().expirationDate, 7);
+});
+
+await test('sign-out ends the session on the site and checks it', async () => {
   const t = setup({ saved: { session: true } });
   const r = await t.auth.logout();
   assert.deepEqual(r, { loggedIn: false, account: '', endedOnSite: true });
   assert.equal(t.main.jar.size, 0);
-  assert.deepEqual(t.requests.map((q) => q.url), [`${SITE}/my-account`, `${SITE}/logout?check=1&x=2`, `${SITE}/my-account`]);
+  assert.deepEqual(t.requests.map((q) => q.url), [`${SITE}/logout`, IGNORE]);
+});
+
+await test('sign-out ends the sessions of both sites', async () => {
+  const t = setup({ saved: { session: true }, legacy: { session: true } });
+  assert.equal((await t.auth.logout()).endedOnSite, true);
+  assert.ok(t.requests.some((q) => q.url === `${SITE}/logout`) && t.requests.some((q) => q.url.startsWith(`${LEGACY}/logout`)));
+});
+
+await test('without a saved login there is nothing to end', async () => {
+  const t = setup();
+  assert.equal((await t.auth.logout()).endedOnSite, null);
+  assert.equal(t.requests.length, 0);
+});
+
+await test('sign-out on the old site uses its own link', async () => {
+  const t = setup({ legacy: { session: true } });
+  const r = await t.auth.logout();
+  assert.deepEqual(r, { loggedIn: false, account: '', endedOnSite: true });
+  assert.equal(t.main.jar.size, 0);
+  assert.deepEqual(t.requests.map((q) => q.url), [`${LEGACY}/my-account`, `${LEGACY}/logout?check=1&x=2`, `${LEGACY}/my-account`]);
   for (const s of t.sessions.values()) assert.equal(s.jar.size, 0, 'no copy of the cookies left');
   assert.ok(!t.log.join('').includes('secret'));
 });
@@ -149,14 +191,14 @@ await test('sign-out without an answer from the site still clears the login here
 await test('a sign-out link to another site is ignored', async () => {
   const urls = [];
   const t = setup({
-    saved: { session: true },
+    legacy: { session: true },
     answer: (url) => {
       urls.push(url);
       return new Response('<a href="https://evil.example/logout">', { status: 200 });
     },
   });
   await t.auth.logout();
-  assert.equal(urls[1], `${SITE}/logout`);
+  assert.equal(urls[1], `${LEGACY}/logout`);
 });
 
 console.log(errors ? `conta do trade: ${errors} de ${checked} testes falharam.` : `conta do trade: ${checked} testes OK`);

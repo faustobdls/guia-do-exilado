@@ -142,3 +142,18 @@
 .down {
   color: #e68a7a;
 }
+
+.day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  svg {
+    flex: 1;
+    min-width: 3rem;
+    height: 20px;
+  }
+}
