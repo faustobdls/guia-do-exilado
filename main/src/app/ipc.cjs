@@ -3,9 +3,11 @@ const path = require('node:path');
 const { app, ipcMain, clipboard, shell } = require('electron');
 const fs = require('node:fs');
 const shared = require('./shared.cjs');
-const { sanitizeConfig } = require('./security.cjs');
+const { dlog } = require('./debug-log.cjs');
+const { sanitizeConfig, openExternalHttps } = require('./security.cjs');
 const { tr } = require('./lang.cjs');
 const { itemLogFile } = require('./item-log.cjs');
+const { revealDebugLog } = require('./support-log.cjs');
 const { applyZoom, hudSize, appZoom } = require('../windowing/zoom.cjs');
 const logSession = require('../host-files/log-session.cjs');
 const obsMirror = require('../server/obs-mirror.cjs');
@@ -40,8 +42,24 @@ const liveWindow = require('../windowing/live-window.cjs');
 const castlesWindow = require('../windowing/castles-window.cjs');
 const castlesIpc = require('../castles/castles-ipc.cjs');
 
+// --- slot: treq ---
+const requestsWindow = require('../windowing/requests-window.cjs');
+const tradeRequestsIpc = require('../trade/trade-requests-ipc.cjs');
+
+// --- slot: whiteboard ---
+const { keepToolbarFields } = require('../whiteboard/whiteboard-data.cjs');
+
 // --- slot: anoints ---
 const anointsIpc = require('../anoints/anoints-ipc.cjs');
+
+// The page waits for its first save: a part that fails must not refuse it and leave the window blank.
+function guarded(part, run) {
+  try {
+    run();
+  } catch (err) {
+    dlog('configuração: parte falhou', { parte: part, erro: String(err?.message || err).slice(0, 200) });
+  }
+}
 
 function exportsDir() {
   return path.join(app.getPath('documents'), 'Guia do Exilado');
@@ -79,6 +97,12 @@ function registerAppIpc() {
     // --- slot: castles ---
     if (next.castles && typeof next.castles === 'object') next.castles = { ...next.castles, pos: prev?.castles?.pos ?? null, pinned: prev?.castles?.pinned === true };
 
+    // --- slot: treq ---
+    if (next.tradeRequests && typeof next.tradeRequests === 'object') next.tradeRequests = { ...next.tradeRequests, pos: prev?.tradeRequests?.pos ?? null, pinned: prev?.tradeRequests?.pinned === true };
+
+    // --- slot: whiteboard ---
+    if (next.whiteboard && typeof next.whiteboard === 'object') next.whiteboard = keepToolbarFields(next.whiteboard, prev?.whiteboard);
+
     // --- slot: anoints ---
     // A save built just before the omnikey count arrived keeps the new count.
     if (next.anoints && typeof next.anoints === 'object' && anointsIpc.staleStock(next.anoints.stock)) {
@@ -89,9 +113,9 @@ function registerAppIpc() {
     shared.configStore.write(shared.config);
     if (prev?.ui?.lang !== shared.config?.ui?.lang) trayMenu.applyLang();
     if (prev?.log?.file !== shared.config?.log?.file || prev?.log?.character !== shared.config?.log?.character) void logSession.startWatcher();
-    const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes', 'follow'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);
-    if (switched || JSON.stringify(prev?.hotkeys) !== JSON.stringify(shared.config?.hotkeys) || prev?.itemInfo?.omnikey !== shared.config?.itemInfo?.omnikey) hotkeys.registerHotkeys();
-    clipboardWatch.startClipboardWatch();
+    const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes', 'follow', 'whiteboard'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);
+    if (switched || JSON.stringify(prev?.hotkeys) !== JSON.stringify(shared.config?.hotkeys) || prev?.itemInfo?.omnikey !== shared.config?.itemInfo?.omnikey) guarded('atalhos', () => hotkeys.registerHotkeys());
+    guarded('área de transferência', () => clipboardWatch.startClipboardWatch());
     const layoutChanged = (prev?.hud?.layout || 'panel') !== (shared.config?.hud?.layout || 'panel');
     if (layoutChanged || prev?.hud?.scale !== shared.config?.hud?.scale || JSON.stringify(prev?.hud?.sizes) !== JSON.stringify(shared.config?.hud?.sizes)) {
       for (const w of overlays.overlayWindows()) applyZoom(w);
@@ -118,6 +142,9 @@ function registerAppIpc() {
       // --- slot: castles ---
       castlesWindow.resizeCastlesWindow();
 
+      // --- slot: treq ---
+      requestsWindow.resizeRequestsWindow();
+
       if (shared.hudWin) {
         const b = shared.hudWin.getBounds();
         const size = hudSize();
@@ -130,6 +157,8 @@ function registerAppIpc() {
     obsMirror.syncObsServer(prev);
     // --- slot: castles ---
     castlesIpc.castlesConfigChanged(prev);
+    // --- slot: treq ---
+    if (prev?.tradeRequests?.card !== shared.config?.tradeRequests?.card) tradeRequestsIpc.tradeRequestsConfigChanged();
     if (prev?.ui?.appScale !== shared.config?.ui?.appScale && shared.mainWin && !shared.mainWin.isDestroyed()) {
       shared.mainWin.webContents.setZoomFactor(appZoom());
       mainWindow.syncTitleBar();
@@ -165,6 +194,10 @@ function registerAppIpc() {
     fs.writeFileSync(file, bom + String(content ?? ''), 'utf8');
     return file;
   });
+  // Never over a running game: only once it was closed.
+  ipcMain.on('sessions:reveal', () => {
+    if (shared.gameMissing && shared.config?.sessions?.summary !== false) mainWindow.showMain();
+  });
   ipcMain.handle('shell:openExports', () => {
     fs.mkdirSync(exportsDir(), { recursive: true });
     return shell.openPath(exportsDir());
@@ -175,8 +208,9 @@ function registerAppIpc() {
     else void shell.openPath(path.dirname(file));
     return true;
   });
+  ipcMain.handle('shell:openDebugLog', () => revealDebugLog(shared, logSession.hasLogFile()));
   ipcMain.handle('shell:openExternal', (_e, url) => {
-    if (typeof url === 'string' && /^https:\/\//.test(url)) shell.openExternal(url);
+    openExternalHttps(url);
     return true;
   });
   ipcMain.handle('channel:get', () => shared.channel?.status ?? null);

@@ -11,6 +11,7 @@ const clipRestore = require('../shortcuts/clip-restore.cjs');
 const itemWindow = require('./item-window.cjs');
 const overlays = require('./overlays.cjs');
 const { isPtItem } = require('../app/item-text.cjs');
+const { CHARACTER_PROFILE_ID, upgraderProfile } = require('../character/character-profile.cjs');
 
 // The first Portuguese item downloads the trade lists used for the translation.
 const TRANSLATE_WAIT_MS = 20000;
@@ -98,11 +99,10 @@ function placeCompareWindow(keepTop = false) {
   shared.compareWin.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: h });
 }
 
+// The player's character, or the library build picked in the Upgrader (its name shows on the card).
 function resolveActivePobProfile() {
-  const pobCfg = shared.config?.pob || {};
-  const list = Array.isArray(pobCfg.profiles) ? pobCfg.profiles : [];
-  // Only the active build (the followed one): no other build stands in for it.
-  return list.find((p) => p && p.id === pobCfg.activeProfileId && p.xmlPath) || null;
+  const profile = upgraderProfile(shared.config);
+  return profile && (profile.id === CHARACTER_PROFILE_ID ? { ...profile, name: tr('Meu personagem', 'My character') } : profile);
 }
 
 function emitCompareState(payload) {
@@ -169,8 +169,7 @@ async function showCompare(text) {
   shared.compareWin.showInactive();
   startCompareWatch();
 
-  // Following a build with no PoB (Maxroll, most of Mobalytics): the card says so instead of "no build".
-  if (!prof?.xmlPath) return emit({ status: shared.config?.follow?.activeId ? 'no-pob' : 'no-build', profileName: '', context: 'MAP' });
+  if (!prof?.xmlPath) return emit({ status: 'no-build', profileName: '', context: 'MAP' });
   let evalText = text;
   if (isPtItem(text)) {
     const translated = await askTranslation(mySeq, emit);
@@ -286,15 +285,18 @@ function startCompareCheck() {
   }
   const accel = shared.config?.hotkeys?.pobCompare || 'Ctrl+Shift+C';
   compareState.pending = { since: now, until: now + COPY_WAIT_MS };
-  clipRestore.beforeCopy();
+  compareState.copyId = -1;
   // One key from the player = one Ctrl+C, sent once the letter is let go; the wait counts from then.
-  compareState.copyId = copyItemAfterRelease(
-    accel,
-    () => {
-      if (compareState.pending) compareState.pending = { ...compareState.pending, until: Date.now() + COPY_WAIT_MS };
-    },
-    () => foregroundInfo().poeFocused,
-  );
+  const sendCopy = () => {
+    compareState.copyId = copyItemAfterRelease(
+      accel,
+      () => {
+        if (compareState.pending) compareState.pending = { ...compareState.pending, until: Date.now() + COPY_WAIT_MS };
+      },
+      () => foregroundInfo().poeFocused,
+    );
+  };
+  clipRestore.copySaved(sendCopy, () => compareState.pending?.since === now);
   if (comparePoll) clearInterval(comparePoll);
   comparePoll = setInterval(() => {
     // Keys still held: the game may only copy when they are let go, so the wait goes on.

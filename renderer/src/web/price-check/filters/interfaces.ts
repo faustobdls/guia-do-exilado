@@ -24,6 +24,12 @@ export interface StatFilter {
   tier?: number;
   /** 0..1: how high the roll is within the tier range. */
   roll?: number;
+  // How much it should matter for the price (see mod-score.ts); only on rare items.
+  score?: number;
+  // Which item mods the line came from (more than one when summed); the lines of a hybrid mod share it.
+  modsAt?: number[];
+  // On a total: trade ids of the lines it adds up.
+  sources?: string[];
   enabled: boolean;
   min: number | null;
   max: number | null;
@@ -50,6 +56,8 @@ export interface StatFilter {
   hi?: number;
   // No number: it only exists or not.
   variant?: boolean;
+  // A lower number is better (EE2 "better": -1): searched with a maximum.
+  lowerBetter?: boolean;
 }
 
 export interface NumFilter {
@@ -111,7 +119,6 @@ export interface PricePlan {
   mode: PriceMode;
   title: string;
   subtitle: string;
-  subtitleLevel?: number;
   rarity: string;
   category: string | null;
   categoryLabel: string;

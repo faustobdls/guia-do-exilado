@@ -76,8 +76,9 @@ test('categoria: pelo encaixe, e armas pelo desenho da base ou pelo nome', () =>
   assert.equal(kind('weapon', 'Base Nova Crossbow'), 'weapon.crossbow');
   assert.equal(kind('weapon', 'Coisa sem nome'), undefined);
   assert.equal(kind('flask1', 'Ultimate Mana Flask'), 'flask.mana');
+  assert.equal(kind('weapon', 'Greatsword'), 'weapon.twosword');
   // Every weapon and off-hand art the app has is a known kind.
-  const unknown = Object.keys(art).filter((b) => /HMace|HSword|HAxe|Spear|Wand|Staff|staff|Bow|Crossbow|Flail|Sceptre|Focus|Quiver|Buckler|Shield|Talisman|Trap|Claw|Dagger|Cannon/.test(art[b]) && !kind('weapon', b));
+  const unknown = Object.keys(art).filter((b) => /HMace|HSword|GreatSword|Tower|Crest|HAxe|Spear|Wand|Staff|staff|Bow|Crossbow|Flail|Sceptre|Focus|Quiver|Buckler|Shield|Talisman|Trap|Claw|Dagger|Cannon/.test(art[b]) && !kind('weapon', b));
   assert.deepEqual(unknown, []);
 });
 
@@ -157,6 +158,19 @@ else {
     );
     assert.deepEqual(w.stats.map((s) => [s.tradeId.replace(/^.*pseudo_/, ''), s.value]), [['total_elemental_resistance', 75], ['total_life', 80], ['explicit.stat_2891184298', 13]]);
     assert.equal(w.unknown, 1);
+  });
+  test('arma de duas mãos (Greatsword do poe.ninja): os mods viram filtros', () => {
+    const item = { slot: 'weapon', name: 'Wrath Gutter', base: 'Greatsword', rarity: 'rare', implicitCount: 4, mods: ['40% increased Physical Damage', 'Bonded: 40% increased effect of Fully Broken Armour', '25% increased Melee Strike Range with this weapon', 'Grants Skill: Level 18 Impaling Blade', 'Trigger Impaling Blade when you Heavy Stun an enemy', '151% increased Physical Damage', 'Adds 36 to 64 Physical Damage', '22% increased Attack Speed', '54% increased Physical Damage', '+103 to Accuracy Rating', '+3 to Level of all Attack Skills'], kinds: ['rune', 'rune', '', '', 'fractured', '', '', '', 'desecrated', 'desecrated', 'crafted'] };
+    const art = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'equipment-icons.json'), 'utf8')).names;
+    const kind = V.itemKind(item, art.greatsword);
+    assert.deepEqual(kind, { itemClass: 'Two Hand Swords', category: 'weapon.twosword' });
+    const w = V.wantedStats(item, kind.itemClass, data);
+    const phys = w.stats.find((s) => /increased Physical Damage/.test(s.text));
+    // 151 + 54: the rune's 40% is another stat on the trade site.
+    assert.equal(phys.value, 205);
+    assert.ok(w.stats.some((s) => /Level of all Attack Skills/.test(s.text) && s.value === 3));
+    assert.ok(!w.stats.some((s) => s.tag === 'rune' || s.tag === 'skill'));
+    assert.deepEqual(w.stats.map((s) => s.tag), ['fractured', 'explicit', 'explicit', 'explicit', 'desecrated', 'crafted']);
   });
 }
 

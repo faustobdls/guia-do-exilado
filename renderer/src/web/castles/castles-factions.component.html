@@ -24,6 +24,16 @@
               }
             }
           </div>
+          @if (day().get(f.info.id); as d) {
+            <div class="day" [title]="'castles.fac.day.d' | t">
+              <span>24 h</span>
+              <svg viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true">
+                <polyline [attr.points]="d.area" fill="var(--c)" fill-opacity=".16" />
+                <polyline [attr.points]="d.line" fill="none" stroke="var(--c)" stroke-width="1.4" vector-effect="non-scaling-stroke" />
+              </svg>
+              <span>{{ 'castles.fac.taken' | t: { n: d.total } }}</span>
+            </div>
+          }
         </div>
       </div>
     </article>

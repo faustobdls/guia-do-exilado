@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CraftDataService } from '../craft/craft-data.service';
-import { ToolsService } from './tools.service';
 import { MacrosComponent } from '../macros/macros.component';
 import { AlarmsComponent } from '../alarms/alarms.component';
 import { CraftComponent } from '../craft/craft.component';
@@ -11,22 +10,20 @@ import { NotesComponent } from '../notes/notes.component';
 import { AnointsComponent } from '../anoints/anoints.component';
 // --- slot: live ---
 import { LiveSearchComponent } from '../live-search/live-search.component';
+import { ClassWheelComponent } from '../class-wheel/class-wheel.component';
 
 // --- slot: anoints --- (add 'anoints' to Tab and TAB_IDS)
-type Tab = 'alarm' | 'notes' | 'macros' | 'craft' | 'anoints' | 'live';
-const TAB_IDS: Tab[] = ['macros', 'craft', 'anoints', 'live', 'alarm', 'notes'];
+type Tab = 'alarm' | 'notes' | 'macros' | 'craft' | 'anoints' | 'live' | 'wheel';
+const TAB_IDS: Tab[] = ['macros', 'craft', 'anoints', 'live', 'alarm', 'notes', 'wheel'];
 
 @Component({
   selector: 'app-tools',
-  imports: [AlarmsComponent, CraftComponent, NotesComponent, MacrosComponent, AnointsComponent, LiveSearchComponent],
+  imports: [AlarmsComponent, CraftComponent, NotesComponent, MacrosComponent, AnointsComponent, LiveSearchComponent, ClassWheelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tools.component.html',
   styleUrl: './tools.component.scss',
 })
 export class ToolsComponent {
-  // Injected here too so the alarms show on the tab card.
-  protected tools = inject(ToolsService);
-
   protected readonly tab = signal<Tab>('macros');
 
   constructor() {
@@ -43,7 +40,7 @@ export class ToolsComponent {
           void router.navigate(['/upgrader'], { queryParams: sub ? { sub } : {}, replaceUrl: true });
           return;
         }
-        // No ?tab= is Macros, the same screen the top bar marks.
+        // No ?tab= is Macros, the same screen the side menu marks.
         this.tab.set(t && TAB_IDS.includes(t as Tab) ? (t as Tab) : 'macros');
       });
   }

@@ -32,6 +32,7 @@
       }
       <button type="button" class="tab add" [disabled]="locked()" (click)="startAdd()"><app-icon name="plus" [size]="14" /> {{ 'follow.chars.add' | t }}</button>
     }
+    <button type="button" class="tab add" [disabled]="locked()" (click)="openFile()"><app-icon name="folder" [size]="14" /> {{ 'follow.saved.file' | t }}</button>
   </div>
 
   @if (error(); as code) {
@@ -54,7 +55,7 @@
               <span class="txt">
                 <b>{{ b.name || ('follow.head.noName' | t) }}</b>
                 <small>{{ line(b) }}</small>
-                @if (markNoPob() && !b.hasPob) {
+                @if (!b.hasPob) {
                   <small class="nopob" [title]="'follow.lib.noPobTip' | t">{{ 'follow.lib.noPob' | t }}</small>
                 }
               </span>

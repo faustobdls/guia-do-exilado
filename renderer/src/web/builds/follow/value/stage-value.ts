@@ -101,7 +101,7 @@ const BY_ART: readonly [RegExp, string, string][] = [
   [/^2HMace/, 'Two Hand Maces', 'weapon.twomace'],
   [/^1HSpear/, 'Spears', 'weapon.spear'],
   [/^1HSword/, 'One Hand Swords', 'weapon.onesword'],
-  [/^(2HSword|TwoHandSword)/, 'Two Hand Swords', 'weapon.twosword'],
+  [/^(2HSword|2HGreatSword|TwoHandSword)/, 'Two Hand Swords', 'weapon.twosword'],
   [/^1HAxe/, 'One Hand Axes', 'weapon.oneaxe'],
   [/^2HAxe/, 'Two Hand Axes', 'weapon.twoaxe'],
   [/^Flail/, 'Flails', 'weapon.flail'],
@@ -112,7 +112,7 @@ const BY_ART: readonly [RegExp, string, string][] = [
   [/^Focus/, 'Foci', 'armour.focus'],
   [/^Quiver/, 'Quivers', 'armour.quiver'],
   [/^Buckler/, 'Bucklers', 'armour.buckler'],
-  [/^Shield/, 'Shields', 'armour.shield'],
+  [/^(Shield|Tower|Crest)/, 'Shields', 'armour.shield'],
 ];
 // Bases with no art in the app, by name ("Crossbow" before "Bow", "Quarterstaff" before "Staff").
 const BY_NAME: readonly [RegExp, string][] = [
@@ -161,6 +161,13 @@ export function itemKind(item: Pick<FollowItem, 'slot' | 'base' | 'name'>, art: 
   return hit ? { itemClass: hit[1], category: hit[2] } : null;
 }
 
+// A rune or an enchantment is its own stat on the trade site, and is not summed with the explicit mods.
+function modOf(text: string, place: 'implicit' | 'explicit', kind: string): { kind: string; origin?: string; lines: { text: string }[][] } {
+  const lines = [[{ text }]];
+  if (kind === 'rune' || kind === 'enchant') return { kind, lines };
+  return kind ? { kind: place, origin: kind, lines } : { kind: place, lines };
+}
+
 type StatData = Pick<PriceDataService, 'statId' | 'matchStat' | 'localOf' | 'optionStat'>;
 
 // The mods that make the price: resistances and life summed as in the price check, plus the others. `unknown` = lines the site does not list.
@@ -173,11 +180,13 @@ export function wantedStats(item: FollowItem, itemClass: string, data: StatData)
     base: item.base,
     advanced: false,
     unidentified: false,
-    mods: item.mods.map((text, i) => ({ kind: i < item.implicitCount ? 'implicit' : 'explicit', lines: [[{ text }]] })),
+    mods: item.mods.map((text, i) => modOf(text, i < item.implicitCount ? 'implicit' : 'explicit', item.kinds?.[i] ?? '')),
   } as unknown as ParsedItem;
   const { stats, unmatched } = createStatFilters(parsed, data as PriceDataService, 0, false);
   const sums = pseudoFilters(stats, 0).filter((s) => s.enabled);
-  return { stats: [...sums, ...stats.filter((s) => !s.hidden && s.tag !== 'implicit')], unknown: unmatched.length };
+  // Runes anyone can socket, and the skill a weapon base grants, do not tell this item apart either.
+  const own = (s: StatFilter) => !s.hidden && s.tag !== 'implicit' && s.tag !== 'rune' && s.tag !== 'skill';
+  return { stats: [...sums, ...stats.filter(own)], unknown: unmatched.length };
 }
 
 // Skill levels, Spirit and movement speed carry most of the price: an item without them is another item, so no try drops them.
@@ -203,7 +212,7 @@ export function searchSteps(total: number, keys: number): SearchStep[] {
 // A level more or less is another price: small whole numbers only go down when the range takes a full point.
 export function minimumFor(value: number, range: number): number {
   if (Number.isInteger(value) && value > 0 && value < 10) return Math.ceil(value * (1 - range / 100) - 1e-9);
-  return withRange(value, range).min;
+  return withRange(value, range).min ?? value;
 }
 
 // The key mods plus "at least N of the others". `simple`: one id per mod, for when the site says the search is too complex.

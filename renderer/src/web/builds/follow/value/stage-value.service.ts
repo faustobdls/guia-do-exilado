@@ -157,7 +157,7 @@ export class StageValueService {
   }
 
   private firstRow(item: FollowItem, uniques: readonly UniqueLine[]): ValueRow {
-    const row: ValueRow = { slot: item.slot, name: this.tips.name(item), icon: this.art.itemIcon(item.name, item.base), status: 'ask', div: 0, source: '', item };
+    const row: ValueRow = { slot: item.slot, name: this.tips.name(item), icon: this.art.itemIcon(item), status: 'ask', div: 0, source: '', item };
     const rarity = followRarity(item);
     if (rarity === 'unique') {
       const line = uniquePrice(uniques, item.name, item.base);
@@ -232,7 +232,7 @@ export class StageValueService {
       const r = await ask(item ? uniqueQuery(item.name, item.base, listing) : gemQuery(row.gem ?? '', listing));
       return typeof r === 'object' ? { status: 'ok', source: 'trade', ...r } : { ...none, status: r === 'empty' ? 'none' : 'failed' };
     }
-    const kind = itemKind(item, this.art.itemIcon(item.name, item.base));
+    const kind = itemKind(item, this.art.baseIcon(item.name, item.base));
     const wanted = kind ? wantedStats(item, kind.itemClass, this.data) : null;
     if (!kind || !wanted?.stats.length) return { ...none, status: 'noMods' };
     const mods = wanted.stats.length;

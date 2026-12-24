@@ -139,6 +139,64 @@ function diffCastles(prev, next, account, at) {
   return events;
 }
 
+const ACCOUNT_RE = /^[^#\s][^#]{1,40}#\d{4}$/;
+const MAX_FOLLOWED = 20;
+
+// Followed accounts from the config: Name#1234 only, no repeats, capped.
+function cleanFollowed(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const v of list) {
+    const a = cleanAccount(v);
+    if (a && ACCOUNT_RE.test(a) && !out.some((x) => isMine(x, a))) out.push(a);
+    if (out.length >= MAX_FOLLOWED) break;
+  }
+  return out;
+}
+
+const ownerChanged = (old, c) => old.faction !== c.faction || old.account !== c.account;
+
+// "The war came close": a neighbour of one of the player's castles changed owner (not to or from the player).
+function nearbyCaptures(prev, next, account) {
+  if (!account || !Array.isArray(prev) || !prev.length) return [];
+  const before = new Map(prev.map((c) => [c.index, c]));
+  const mine = next.filter((c) => isMine(c.account, account));
+  const near = new Map();
+  for (const m of mine) for (const i of m.adjacent) if (!near.has(i)) near.set(i, m.index);
+  const out = [];
+  for (const c of next) {
+    const old = before.get(c.index);
+    if (!old || !near.has(c.index) || !ownerChanged(old, c)) continue;
+    if (isMine(c.account, account) || isMine(old.account, account)) continue;
+    out.push({ index: c.index, faction: c.faction, previousFaction: old.faction, near: near.get(c.index), captured: c.captured });
+  }
+  return out;
+}
+
+// A followed account lost a castle (taken by anyone else, the player included).
+// The player's own account is skipped: its loss already has the own-castle "lost" alert.
+function followedLosses(prev, next, followed, account = '') {
+  const others = Array.isArray(followed) ? followed.filter((a) => !isMine(a, account)) : [];
+  if (!Array.isArray(prev) || !prev.length || !others.length) return [];
+  const before = new Map(prev.map((c) => [c.index, c]));
+  const out = [];
+  for (const c of next) {
+    const old = before.get(c.index);
+    if (!old || !ownerChanged(old, c)) continue;
+    const friend = others.find((a) => isMine(old.account, a));
+    if (friend && !isMine(c.account, friend)) out.push({ index: c.index, account: friend, faction: c.faction, captured: c.captured });
+  }
+  return out;
+}
+
+// Same rules as the player's own alerts: one per castle and capture, and at most one notification per kind per reading.
+function pickAlerts(list, kind, cfg, once) {
+  const on = kind === 'near' ? cfg.notifyAttack !== false : cfg.notifyLost !== false;
+  if (!on) return [];
+  const fresh = list.filter((a) => once.take(`${kind}:${a.index}:${a.captured || ''}`));
+  return fresh.slice(0, 1);
+}
+
 function countFactions(castles) {
   const counts = { Ezomyte: 0, Maraketh: 0, Karui: 0 };
   for (const c of castles || []) if (FACTIONS.includes(c.faction)) counts[c.faction]++;
@@ -210,8 +268,8 @@ async function readCapped(res, max) {
 const EMPTY = Object.freeze({ status: 'idle', castles: [], updatedAt: '', fetchedAt: 0, checkedAt: 0, failures: 0, error: '' });
 
 class CastlesWatcher {
-  constructor({ fetch, now = Date.now, timers, log = () => {}, getLeague, getAccount = () => '', wants = () => false, onUpdate = () => {}, onChange = () => {} }) {
-    Object.assign(this, { fetchImpl: fetch, now, timers, log, getLeague, getAccount, wants, onUpdate, onChange });
+  constructor({ fetch, now = Date.now, timers, log = () => {}, getLeague, getAccount = () => '', getFollowed = () => [], wants = () => false, onUpdate = () => {}, onChange = () => {} }) {
+    Object.assign(this, { fetchImpl: fetch, now, timers, log, getLeague, getAccount, getFollowed, wants, onUpdate, onChange });
     this.snaps = new Map();
     this.inflight = new Map();
     this.league = '';
@@ -240,7 +298,7 @@ class CastlesWatcher {
   view() {
     const s = this.snap();
     const leagues = s.status === 'ok' && this.league && !this.leagues.includes(this.league) ? [...this.leagues, this.league] : this.leagues;
-    return { league: this.league, status: s.status, castles: s.castles, updatedAt: s.updatedAt, fetchedAt: s.fetchedAt, nextAt: this.nextAt, error: s.error, leagues };
+    return { league: this.league, status: s.status, castles: s.castles, updatedAt: s.updatedAt, fetchedAt: s.fetchedAt, nextAt: this.nextAt, readyAt: s.checkedAt ? s.checkedAt + MANUAL_MIN_MS : 0, error: s.error, leagues };
   }
 
   // One quiet check a little after start, so the tab button knows whether there is a war.
@@ -329,11 +387,14 @@ class CastlesWatcher {
         this.setSnap(league, { status: 'no-war', castles: [], updatedAt: '', fetchedAt: at, checkedAt: at, failures: 0, error: '' });
         return 'no-war';
       }
-      const events = diffCastles(prev.castles, reply.castles, cleanAccount(this.getAccount()), at);
+      const me = cleanAccount(this.getAccount());
+      const events = diffCastles(prev.castles, reply.castles, me, at);
+      const near = nearbyCaptures(prev.castles, reply.castles, me);
+      const friends = followedLosses(prev.castles, reply.castles, cleanFollowed(this.getFollowed()), me);
       this.setSnap(league, { status: 'ok', castles: reply.castles, updatedAt: reply.updatedAt, fetchedAt: at, checkedAt: at, failures: 0, error: '' });
       // History or a notification failing must not turn a good reading into a network error.
       try {
-        this.onUpdate({ league, castles: reply.castles, events, at });
+        this.onUpdate({ league, castles: reply.castles, events, near, friends, at });
       } catch (err) {
         this.log('castelos: depois da consulta falhou', { league, msg: String(err?.message || err).slice(0, 120) });
       }
@@ -389,13 +450,16 @@ class CastlesWatcher {
 
 module.exports = {
   CastlesWatcher,
-  CastlesError,
   NotifyOnce,
   castlesUrl,
   parseReply,
   diffCastles,
   countFactions,
   pickNotifications,
+  pickAlerts,
+  nearbyCaptures,
+  followedLosses,
+  cleanFollowed,
   isCastleEvent,
   isMine,
   cleanAccount,
@@ -405,8 +469,6 @@ module.exports = {
   AUTO_MIN_MS,
   MANUAL_MIN_MS,
   NO_WAR_MS,
-  RETRY_MS,
   PROBE_MS,
-  TIMEOUT_MS,
   MAX_BYTES,
 };

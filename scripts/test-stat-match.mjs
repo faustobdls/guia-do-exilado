@@ -7,7 +7,7 @@ registerHooks({
   resolve: (spec, ctx, next) => (spec.startsWith('.') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
-const { statCandidates, findStat, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
+const { statCandidates, findStat, lookupStat, tradeKey } = await import('../renderer/src/web/price-check/trade/stat-match.ts');
 const { typesFor, lineText } = await import('../renderer/src/web/price-check/filters/util.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -37,8 +37,10 @@ if (!fs.existsSync(dataFile)) {
   console.log('Sem as listas do trade salvas pelo app: parte com o site pulada (abra uma checagem de preço e rode de novo).');
 } else {
   const index = new Map();
+  const textById = new Map();
   for (const g of JSON.parse(fs.readFileSync(dataFile, 'utf8')).stats) {
     for (const e of g.entries) {
+      textById.set(e.id, e.text);
       const k = tradeKey(e.text);
       if (!index.has(k)) index.set(k, new Map());
       if (!index.get(k).has(g.id)) index.get(k).set(g.id, { id: e.id, text: e.text });
@@ -47,6 +49,11 @@ if (!fs.existsSync(dataFile)) {
   const match = (text, types) => {
     for (const c of statCandidates(text)) {
       const hit = findStat(index, c.key, types);
+      if (hit) return { id: hit.id, values: c.values };
+    }
+    // The game's own wordings (EE2 matchers, e.g. the two-line Ritual Dagger implicit), like the app.
+    for (const c of statCandidates(text)) {
+      const hit = lookupStat(index, (id) => textById.get(id), c.key, types);
       if (hit) return { id: hit.id, values: c.values };
     }
     return null;
@@ -105,6 +112,8 @@ if (!fs.existsSync(dataFile)) {
   same(pick('Map contains an additional Abyss', 'Tablets'), { id: 'explicit.stat_1070816711', twins: [], values: [] }, 'tábua: "an additional Abyss" sem número no site');
   same(pick('Map contains an additional Abyss', 'Tablets', 'Unique'), { id: 'explicit.stat_3490187949', twins: [], values: [1] }, 'único: "an additional Abyss" = 1 Abyss');
   same(pick('Enemies in your Presence are Blinded', 'Helmets', 'Unique', 'Sandstorm Visage')?.id, 'explicit.stat_1464727508', 'único: escolhe pelo nome');
+  same(pick('-1.5 seconds to Minion Revival timer when you cast Bunkerbuster', 'Belts', 'Unique', 'Siegebreaker')?.id, 'explicit.stat_153446468', 'Siegebreaker: menos fora do número no site');
+  same(pick('Every 4 seconds, Recover 4 Life for every 0.2 Life Recovery per second from Regeneration', 'Amulets', 'Unique', 'Igniferis')?.id, 'explicit.stat_2262081212', 'Igniferis: número antigo no site');
   same(pick('Whispers of Doom', 'Body Armours', 'Unique')?.id, 'explicit.stat_3849554033', 'keystone fora de joia');
 }
 
