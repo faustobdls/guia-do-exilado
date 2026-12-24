@@ -1,9 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { bridge, type CastlesState } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
-import { factionScores, lords, myCastles } from './castles-data';
+import type { CastleFaction } from '../../../../ipc/types';
+import { type FollowError, addFollowed, bestTargets, defaultFaction, factionScores, indexMap, lords, myCastles, sameAccount } from './castles-data';
+import { DEMO_FOLLOW } from './castles-demo';
 
 const TICK_MS = 20_000;
+const WAIT_NOTE_MS = 6_000;
 
 @Injectable({ providedIn: 'root' })
 export class CastlesService {
@@ -11,12 +14,15 @@ export class CastlesService {
   private started = false;
 
   readonly state = signal<CastlesState | null>(null);
-  // The nav button waits for the first good answer and hides again when the league has no war.
+  // The nav button shows at once for a league that had a war before, else after the first good answer; it hides when the league has no war.
   private readonly seenOk = signal(false);
-  readonly available = computed(() => this.seenOk() && this.state()?.status !== 'no-war');
+  readonly available = computed(() => (this.seenOk() || this.state()?.known === true) && this.state()?.status !== 'no-war');
   readonly busy = signal(false);
   // The last button action failed (league change refused, no answer): the hero shows a short line.
   readonly failed = signal(false);
+  // Update clicked too soon: seconds left, shown for a moment (0 = nothing to say).
+  readonly waitS = signal(0);
+  private waitTimer = 0;
   // Ticks so "3 min ago" texts stay current.
   readonly now = signal(Date.now());
 
@@ -28,11 +34,58 @@ export class CastlesService {
   });
   readonly mine = computed(() => myCastles(this.castles(), this.account()));
   readonly lords = computed(() => lords(this.castles(), this.account()));
-  // Lord picked in the ranking: the map lights their castles. Clicking the same name again clears it.
-  readonly picked = signal<string | null>(null);
+  readonly byIndex = computed(() => indexMap(this.castles()));
 
-  togglePick(account: string): void {
-    this.picked.update((cur) => (cur === account ? null : account));
+  // Map search ("48" or part of an account); the ranking and the friends list fill it too.
+  readonly query = signal('');
+  // Castle picked on the map or in a list (official index).
+  readonly selected = signal<number | null>(null);
+  readonly selectedCastle = computed(() => {
+    const i = this.selected();
+    return i === null ? null : (this.byIndex().get(i) ?? null);
+  });
+
+  // The browser preview keeps its sample friends in memory only, so it never writes to the config.
+  private readonly demo = /[?&]demo=1/.test(location.hash);
+  private readonly demoFollow = signal<readonly string[]>(DEMO_FOLLOW);
+  readonly followed = computed(() => (this.demo ? this.demoFollow() : (this.cfg.config().castles?.follow ?? [])));
+  readonly myFaction = computed<CastleFaction>(() => defaultFaction(this.cfg.config().castles?.faction ?? '', this.mine(), this.scores()));
+  // Best enemy castles to attack for the chosen faction (side card and map reticle).
+  readonly targets = computed(() => bestTargets(this.castles(), this.myFaction()));
+
+  toggleQuery(text: string): void {
+    this.query.update((cur) => (sameAccount(cur, text) ? '' : text));
+  }
+
+  // A list row asks the map to centre on a castle; a new object each time so the same castle can be shown twice.
+  readonly focusOn = signal<{ index: number } | null>(null);
+
+  show(index: number): void {
+    this.selected.set(index);
+    this.focusOn.set({ index });
+  }
+
+  select(index: number | null): void {
+    this.selected.update((cur) => (cur === index ? null : index));
+  }
+
+  setFaction(faction: CastleFaction): void {
+    this.cfg.patch('castles', { faction });
+  }
+
+  follow(account: string): FollowError {
+    const r = addFollowed(this.followed(), account, this.account());
+    if (!r.error) this.saveFollowed(r.list);
+    return r.error;
+  }
+
+  unfollow(account: string): void {
+    this.saveFollowed(this.followed().filter((a) => !sameAccount(a, account)));
+  }
+
+  private saveFollowed(list: string[]): void {
+    if (this.demo) this.demoFollow.set(list);
+    else this.cfg.patch('castles', { follow: list });
   }
 
   private tabOpen = false;
@@ -62,11 +115,29 @@ export class CastlesService {
   }
 
   async refresh(): Promise<void> {
+    const readyAt = this.state()?.readyAt ?? 0;
+    const left = () => Math.max(0, Math.ceil((readyAt - Date.now()) / 1000));
+    this.stopWaitNote();
+    if (left() > 0) {
+      const until = Date.now() + WAIT_NOTE_MS;
+      this.waitS.set(left());
+      this.waitTimer = window.setInterval(() => {
+        this.waitS.set(Date.now() < until ? left() : 0);
+        if (!this.waitS()) this.stopWaitNote();
+      }, 1000);
+      return;
+    }
     await this.run(() => bridge.castles.refresh());
   }
 
   async setLeague(league: string): Promise<void> {
+    this.stopWaitNote();
     await this.run(() => bridge.castles.setLeague(league));
+  }
+
+  private stopWaitNote(): void {
+    clearInterval(this.waitTimer);
+    this.waitS.set(0);
   }
 
   setAccount(account: string): void {

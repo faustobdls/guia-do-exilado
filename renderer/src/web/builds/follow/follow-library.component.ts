@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import type { FollowErrorCode } from '../../background/bridge';
 import { DataService } from '../../background/data.service';
+import { PobService } from '../../background/pob.service';
 import type { FollowLibraryBuild } from '../../background/models';
 import { I18n, TPipe } from '../../i18n/i18n';
 import { IconComponent } from '../../ui/icon.component';
@@ -10,7 +11,7 @@ import { FollowService } from './follow.service';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-// The player's characters and the builds of the one on screen: top of Minha build and the Upgrader's list.
+// The player's characters and the builds of the one on screen: top of Build do guia.
 @Component({
   selector: 'app-follow-library',
   imports: [TPipe, IconComponent, SelectComponent],
@@ -19,11 +20,10 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
   styleUrl: './follow-library.component.scss',
 })
 export class FollowLibraryComponent {
-  // In the Upgrader: marks the builds that cannot be compared there.
-  readonly markNoPob = input(false);
   protected readonly follow = inject(FollowService);
   private readonly store = inject(FollowImportStore);
   private readonly data = inject(DataService);
+  private readonly pob = inject(PobService);
   private readonly i18n = inject(I18n);
 
   protected readonly adding = signal(false);
@@ -86,6 +86,19 @@ export class FollowLibraryComponent {
 
   protected open(b: FollowLibraryBuild): void {
     if (b.id !== this.activeId()) void this.run(() => this.follow.openBuild(b.id));
+  }
+
+  // A PoB2 file joins the character on screen; one that is not a build does not stay.
+  protected openFile(): void {
+    void this.run(async () => {
+      const before = new Set(this.pob.profiles().map((p) => p.id));
+      const prof = await this.pob.addProfileFromXml();
+      if (!prof) return null;
+      const r = await this.follow.followProfile(prof.id);
+      if (r.ok) return null;
+      if (!before.has(prof.id)) await this.pob.deleteProfile(prof.id);
+      return r.code;
+    });
   }
 
   protected startRename(b: FollowLibraryBuild): void {

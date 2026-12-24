@@ -41,7 +41,7 @@ export class CraftDataService {
   // Bumped when the local icon map arrives so the screen rereads the icons.
   readonly localReady = signal(0);
   private readonly classes = new Map<string, Promise<CraftClassData>>();
-  private pricesLoading = false;
+  readonly pricesLoading = signal(false);
   readonly exPerDivine = signal(0);
 
   private readonly icons = inject(IconsService);
@@ -107,9 +107,9 @@ export class CraftDataService {
 
   // The main process answers from memory unless the quotes are old.
   loadPrices(): void {
-    if (this.pricesLoading) return;
-    this.pricesLoading = true;
-    void this.fetchPrices().finally(() => (this.pricesLoading = false));
+    if (this.pricesLoading()) return;
+    this.pricesLoading.set(true);
+    void this.fetchPrices().finally(() => this.pricesLoading.set(false));
   }
 
   private async fetchPrices(): Promise<void> {
@@ -135,9 +135,9 @@ export class CraftDataService {
           return 1;
         }
       };
-      const kinds = ['Currency', 'Essences', 'Ritual', 'Abyss', 'Expedition', 'Runes', 'SoulCores', 'Idols'];
+      const kinds = ['Currency', 'Essences', 'Ritual', 'Abyss', 'Expedition', 'Runes', 'SoulCores', 'Idols', 'Verisium'];
       const waits = await Promise.all(kinds.map(load));
-      // Eight requests at once can hit the site's limit: a failed category used to stay without prices until the next visit.
+      // Nine requests at once can hit the site's limit: a failed category used to stay without prices until the next visit.
       const failed = kinds.filter((_, i) => waits[i] !== null);
       let missing = false;
       if (failed.length) {

@@ -101,6 +101,7 @@ function libraryView(follow, builds) {
         importedAt: b.importedAt,
         stages: b.stages.length,
         hasPob: Boolean(b.pob),
+        profileId: b.pob?.profileId ?? '',
       }))
       .sort((a, b) => a.importedAt - b.importedAt || (a.id < b.id ? -1 : 1)),
   };

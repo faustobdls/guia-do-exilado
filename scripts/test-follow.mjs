@@ -41,6 +41,9 @@ const hints = {
   'Medium Budget Step 2': { level: null, act: null },
   'Early Endgame (Grenades)': { level: null, act: null },
   'Lvl 40-60': { level: 40, act: null },
+  'Acts 4-6': { level: null, act: 4 },
+  'Atos 1 a 3': { level: null, act: 1 },
+  'Acts 4 to 6 (lvl 42)': { level: 42, act: 4 },
   '': { level: null, act: null },
 };
 for (const [t, want] of Object.entries(hints)) same(model.levelHints(t), want, `nível no título "${t}"`);
@@ -71,7 +74,9 @@ Implicits: 1
 24% increased Cast Speed
 Corrupted
 <ModRange id="1" range="0.5"/>`);
-same(item, { name: 'Rapture Spiral', base: 'Mnemonic Ring', rarity: 'rare', mods: ['8% increased maximum Mana', '24% increased Cast Speed'], implicitCount: 1 }, 'item raro do PoB');
+same(item, { name: 'Rapture Spiral', base: 'Mnemonic Ring', rarity: 'rare', mods: ['8% increased maximum Mana', '24% increased Cast Speed'], implicitCount: 1, kinds: ['crafted', ''] }, 'item raro do PoB');
+const runed = pobData.parseItem('Rarity: RARE\nWrath Gutter\nGreatsword\nImplicits: 2\n{enchant}{rune}40% increased Physical Damage\nGrants Skill: Level 18 Impaling Blade\n{fractured}Trigger Impaling Blade when you Heavy Stun an enemy\n{desecrated}+103 to Accuracy Rating\n151% increased Physical Damage');
+same(runed.kinds, ['rune', '', 'fractured', 'desecrated', ''], 'item do PoB: runa, fraturado e profanado marcados');
 const magic = pobData.parseItem('Rarity: MAGIC\nClinician&apos;s Silver Charm\nImplicits: 0\n35% increased Duration');
 same([magic.name, magic.base, magic.mods], ["Clinician's Silver Charm", "Clinician's Silver Charm", ['35% increased Duration']], 'item mágico: base = nome');
 same(pobData.parseNotes('<PathOfBuilding2><Notes>^xFF0000Fogo^7 acima de 30%\n\n\n\nfim</Notes></PathOfBuilding2>'), 'Fogo acima de 30%\n\nfim', 'notas sem cores do PoB');
@@ -114,6 +119,73 @@ same(
   'sem título igual, junta pela posição',
 );
 same(pobFollow.pairStages([{ title: 'A' }], [{ title: '1' }, { title: '2' }, { title: '3' }], []).length, 3, 'a lista mais longa manda');
+// Maxroll Ice Shot Amazon: 5 skill steps, 3 trees and one gear set, titles that never match.
+same(
+  pobFollow
+    .pairStages(
+      [1, 6, 15, 31, 55].map((level) => ({ title: `Level ${level}`, level })),
+      [
+        { title: 'Early Campaign', level: 1 },
+        { title: 'Campaign', level: 48 },
+        { title: 'Endgame', level: 65 },
+      ],
+      [{ title: 'Campaign', level: 1 }],
+    )
+    .map((p) => [p.spec?.title, p.itemSet?.title]),
+  [
+    ['Early Campaign', 'Campaign'],
+    ['Early Campaign', 'Campaign'],
+    ['Early Campaign', 'Campaign'],
+    ['Early Campaign', 'Campaign'],
+    ['Campaign', 'Campaign'],
+  ],
+  'contagens diferentes: árvore pelo nível da etapa',
+);
+// Maxroll Lightning Arrow leveling: 5 acts, 2 trees with other names, gear only for Act 1 and Act 3.
+same(
+  pobFollow
+    .pairStages(
+      ['Act 1', 'Act 2', 'Act 3', 'Act 4', 'Act 5 / End of Campaign'].map((title) => ({ title })),
+      [{ title: 'Damage First' }, { title: 'Movement Speed Early' }],
+      [{ title: 'Act 1' }, { title: 'Act 3' }],
+    )
+    .map((p) => [p.spec?.title, p.itemSet?.title]),
+  [
+    ['Damage First', 'Act 1'],
+    ['Damage First', 'Act 1'],
+    ['Damage First', 'Act 3'],
+    ['Damage First', 'Act 3'],
+    ['Damage First', 'Act 3'],
+  ],
+  'contagens diferentes sem nível: a etapa repete a árvore e os itens da anterior',
+);
+// PoB: 4 skill sets, 2 trees, 3 item sets; only "Endgame" has the same title everywhere.
+same(
+  pobFollow
+    .pairStages(
+      [{ title: 'Act 1' }, { title: 'Act 2' }, { title: 'Act 3' }, { title: 'Endgame' }],
+      [{ title: 'Endgame' }, { title: 'Leveling' }],
+      [{ title: 'Early' }, { title: 'Mid' }, { title: 'Endgame' }],
+    )
+    .map((p) => [p.spec?.title, p.itemSet?.title]),
+  [
+    ['Leveling', 'Early'],
+    ['Leveling', 'Early'],
+    ['Leveling', 'Early'],
+    ['Endgame', 'Endgame'],
+  ],
+  'PoB com contagens diferentes: começa no primeiro conjunto sem dono e não usa o do endgame antes',
+);
+
+// --- Portuguese names of uniques and bases with an apostrophe (PoE2DB addresses drop it) ---
+{
+  const names = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8'));
+  const catalog = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/item-catalog.json'), 'utf8'));
+  const withApostrophe = [...new Set(Object.values(catalog.uniques).map((u) => u.name))].filter((n) => n.includes("'"));
+  const missing = withApostrophe.filter((n) => !names.uniques[n]);
+  ok(missing.length <= 1, `únicos com apóstrofo sem nome em português: ${missing.length} (${missing.slice(0, 5).join(', ')})`);
+  same([names.uniques["Alpha's Howl"], names.bases["Scout's Vest"]], ['Uivo do Alfa', 'Colete do Batedor'], 'chave com apóstrofo, como o jogo escreve');
+}
 
 // --- current stage by level ---
 const areas = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/areas.json'), 'utf8')).areas;
@@ -219,6 +291,8 @@ same(store.withStageSkip(skBuild, 's1', true)?.stages.map((x) => x.skipped), mob
 same(store.withStageSkip(skBuild, 'nada', true), null, 'pular etapa que não existe');
 const oneLeft = { id: 'o', stages: [{ id: 'a', skipped: true }, { id: 'b', skipped: false }] };
 same([store.withStageSkip(oneLeft, 'b', true), store.withStageSkip(oneLeft, 'a', false)?.stages[0].skipped], [null, false], 'a última etapa não pode ser pulada');
+const kept = (kinds) => store.cleanBuild({ format: model.FOLLOW_FORMAT, id: 'k1', stages: [{ id: 's', title: 'x', items: [{ slot: 'weapon', name: 'W', base: 'Greatsword', rarity: 'rare', mods: ['a', 'b'], implicitCount: 1, kinds }] }] })?.stages[0].items[0].kinds;
+same([kept(['rune', '']), kept(['xyz', 'crafted']), kept(['rune']), kept(['', '']), kept(undefined)], [['rune', ''], ['', 'crafted'], undefined, undefined, undefined], 'origem dos mods: guardada só quando faz sentido');
 
 // --- notice: new supports grouped by skill ---
 const ng = (name, support = false) => ({ name, support, level: null, gameId: '' });

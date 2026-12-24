@@ -29,3 +29,15 @@ export function assignHotkey(hotkeys: HotkeyMap, name: string, key: string): Rec
     .map(([k], i) => [k, i === 0 && !same(old) && fitsAction(k, old) ? old : '']);
   return { ...Object.fromEntries(swapped), [name]: key };
 }
+
+// Several actions at once: each one swaps with what the previous ones left.
+export function assignHotkeys(hotkeys: HotkeyMap, wanted: readonly (readonly [string, string])[]): Record<string, string> {
+  return wanted.reduce<Record<string, string>>((all, [name, key]) => ({ ...all, ...assignHotkey(all, name, key) }), { ...hotkeys });
+}
+
+// The other actions a new key took over, for the "this key was used by…" note.
+export function swappedActions(hotkeys: HotkeyMap, name: string, key: string): { id: string; key: string }[] {
+  return Object.entries(assignHotkey(hotkeys, name, key))
+    .filter(([id, v]) => id !== name && v !== (hotkeys[id] ?? ''))
+    .map(([id, v]) => ({ id, key: v }));
+}

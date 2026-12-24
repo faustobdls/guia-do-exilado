@@ -136,7 +136,7 @@ export class StageValueService {
   wanted(row: ValueRow): { category: string; stats: StatFilter[]; unknown: number } | null {
     const item = row.item;
     if (!item || !item.mods.length || followRarity(item) === 'unique') return null;
-    const kind = itemKind(item, this.art.itemIcon(item.name, item.base));
+    const kind = itemKind(item, this.art.baseIcon(item.name, item.base));
     if (!kind) return null;
     const { stats, unknown } = wantedStats(item, kind.itemClass, this.data);
     return stats.length ? { category: kind.category, stats, unknown } : null;
@@ -196,7 +196,7 @@ export class StageValueService {
   }
 
   private firstRow(item: FollowItem, uniques: readonly UniqueLine[]): ValueRow {
-    const row: ValueRow = { slot: item.slot, name: this.tips.name(item), icon: this.art.itemIcon(item.name, item.base), status: 'ask', div: 0, source: '', item };
+    const row: ValueRow = { slot: item.slot, name: this.tips.name(item), icon: this.art.itemIcon(item), status: 'ask', div: 0, source: '', item };
     const rarity = followRarity(item);
     if (rarity === 'unique') {
       const line = uniquePrice(uniques, item.name, item.base);
