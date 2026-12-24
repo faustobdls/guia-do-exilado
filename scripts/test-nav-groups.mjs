@@ -9,7 +9,7 @@ const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
 const labels = (id) => NAV_GROUPS.find((g) => g.id === id)?.links.map((l) => l.label);
 
 assert.deepEqual(NAV_GROUPS.map((g) => g.id), ['featured', 'progress', 'items', 'general', 'tools'], 'grupos na ordem combinada');
-assert.deepEqual(labels('featured'), ['nav.help', 'nav.castles', 'nav.upgrader', 'nav.group.services', 'nav.economy', 'nav.patrimony'], 'Em destaque');
+assert.deepEqual(labels('featured'), ['nav.help', 'nav.castles', 'nav.vaalTemple', 'nav.upgrader', 'nav.group.services', 'nav.economy', 'nav.patrimony'], 'Em destaque');
 assert.deepEqual(labels('items'), ['nav.regex', 'nav.lootfilter', 'nav.craft', 'anoints.title'], 'Itens');
 assert.deepEqual(labels('general'), ['nav.mapHistory', 'nav.sessions'], 'Geral');
 assert.deepEqual(labels('tools'), ['live.title', 'tools.tab.macros', 'tools.tab.alarm', 'tools.tab.notes', 'tools.tab.wheel'], 'Ferramentas');
@@ -36,5 +36,11 @@ for (const l of links) {
 for (const g of NAV_GROUPS) for (const t of texts) assert.ok(t.includes(`'${g.label}':`), `texto ${g.label} nos dois idiomas`);
 
 assert.ok(read('map-check/session-recap.component.ts').includes("navigateByUrl('/sessoes')"), '"Ver detalhes" abre a tela Sessões');
+
+// Settings links: every section opens, also with Settings already open.
+const { SECTIONS, knownSection } = await import('../renderer/src/web/settings/settings-sections.ts');
+for (const s of SECTIONS) assert.equal(knownSection(s.id), s.id, s.id);
+// Regression: ?s=support was ignored when Settings was already open.
+assert.deepEqual(['support', 'community', 'pob', 'overlays', 'nada', '', null].map(knownSection), ['support', 'community', 'game', 'interface', null, null, null], 'endereço das Configurações');
 
 console.log('menu: ok');

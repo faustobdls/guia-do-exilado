@@ -1,5 +1,6 @@
 'use strict';
-// Experimental (experimental.json): one key press = one picture of the game window, read once and only shown to the player.
+// Off by default. Settings turns the Runeshape Combinations prices on; Ritual and Well of Souls also need experimental.json.
+// One key press = one picture of the game window, read once and only shown to the player.
 // No click, no key sent, no timer reading the screen again.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -119,6 +120,7 @@ async function readPanel(img, mark) {
   if (!ocr.ok) return rewardsPayload({ error: ocr.error, imgW, imgH });
   const read = classifyScreen(ocr.lines, imgH, left);
   const found = read.kind === 'ritual' || read.kind === 'well' ? read : await remnantAgain(img, imgW, imgH, left, read);
+  if (!rewardsScanAvailable() && found.kind !== 'remnant') return rewardsPayload({ kind: 'none', error: 'runes', imgW, imgH });
   const base = { kind: found.kind, imgW, imgH, left, lines: found.lines };
   if (found.kind === 'well') return rewardsPayload({ ...base, header: found.header, slot: slotPicture(img, found.header) });
   if (found.kind !== 'ritual') return rewardsPayload(base);
@@ -177,7 +179,8 @@ function prepareRewardsScan() {
   prepared = true;
   startOcr(app.getPath('temp'));
   rewardsWindow.warmRewards().catch(() => undefined);
-  findIconsOffThread({ bitmap: null, rendererDir: RENDERER_DIR, log: dlog }).catch((err) => dlog('recompensas: ícones não lidos', { msg: err.message }));
+  // Only the Ritual looks for icons.
+  if (rewardsScanAvailable()) findIconsOffThread({ bitmap: null, rendererDir: RENDERER_DIR, log: dlog }).catch((err) => dlog('recompensas: ícones não lidos', { msg: err.message }));
 }
 
 function stopRewardsScan() {
@@ -195,7 +198,7 @@ function registerRewardsIpc() {
   ipcMain.on('rscan:painted', () => rewardsWindow.painted());
 }
 
-// Read by hotkeys.cjs: no file, no key.
-const rewardsScanOn = () => rewardsScanAvailable() && shared.config?.rewardsScan?.enabled !== false;
+// Read by hotkeys.cjs: not turned on, no key.
+const rewardsScanOn = () => shared.config?.rewardsScan?.remnant === true || (rewardsScanAvailable() && shared.config?.rewardsScan?.enabled !== false);
 
 module.exports = { scanOnce, registerRewardsIpc, rewardsScanOn, prepareRewardsScan, stopRewardsScan };

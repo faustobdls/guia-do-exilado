@@ -178,7 +178,7 @@ export class CraftState {
       img: it.base.img,
       rarity: it.rarity,
       props: (lang === 'pt' ? it.base.ptProps : it.base.props).filter((p) => !/Movement Speed/i.test(p)),
-      req: it.base.req,
+      req: (lang === 'pt' && it.base.ptReq) || it.base.req,
       implicit: (lang === 'pt' ? it.base.ptImplicit : it.base.implicit).filter((l) => !/hidden/i.test(l)),
       pre,
       suf,
@@ -351,12 +351,6 @@ export class CraftState {
 
   omenDesc(o: Omen): string {
     return this.i18n.t('craft.desc.omen', { effect: this.i18n.t('craft.omenFx.' + o.effect) });
-  }
-
-  priceOf(name: string): string {
-    const ex = this.cd.info1(name)?.ex;
-    if (ex != null) return this.fmt(ex) + ' ex';
-    return this.i18n.t(this.cd.pricesLoading() ? 'busy.price' : 'craft.noPrice');
   }
 
   rowText(row: CraftMod['row']): string {

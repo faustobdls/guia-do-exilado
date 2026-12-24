@@ -341,11 +341,12 @@
         <ng-container *ngTemplateOutlet="sizeRow; context: { $implicit: 'runes' }" />
         <ng-container *ngTemplateOutlet="posRow; context: { $implicit: 'runes' }" />
       </div>
+      <app-remnant-settings />
     </div>
   }
 </section>
 
-<!-- slot: rewards (only with experimental.json) -->
+<!-- slot: rewards (Ritual and Well of Souls, only with experimental.json) -->
 <app-rewards-scan-settings />
 
 <!-- slot: follow -->

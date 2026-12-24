@@ -12,6 +12,8 @@ local STATE = {
 	context = "MAP",
 	active_loadout = nil,
 	active_item_set_id = nil,
+	-- Skill the player picked for this loaded build: { wanted, id }, id nil when it is not in use.
+	choice = nil,
 	-- Transaction with a deferred restore; M.dispatch drains it before any other request.
 	pending = nil,
 }
@@ -68,18 +70,49 @@ local EFFECT_INVARIANT_FIELDS = {
 	"ActiveMineLimit", "TotemsSummoned", "GroupCount",
 }
 
+-- The preset enemy is the endgame one. A character below it meets enemies of its own level (PoB's default), or
+-- level-82 armour would eat nearly all the physical damage of a campaign build.
 local CONTEXTS = {
 	MAP = {
-		enemyIsBoss = "None",
-		enemyLevel = 82,
-		enemyFireResist = 40, enemyColdResist = 40, enemyLightningResist = 40, enemyChaosResist = 20,
+		boss = "None",
+		level = 82,
+		resists = { enemyFireResist = 40, enemyColdResist = 40, enemyLightningResist = 40, enemyChaosResist = 20 },
 	},
 	BOSS = {
-		enemyIsBoss = "Boss",
-		enemyLevel = 84,
-		enemyFireResist = 50, enemyColdResist = 50, enemyLightningResist = 50, enemyChaosResist = 30,
+		boss = "Boss",
+		level = 84,
+		resists = { enemyFireResist = 50, enemyColdResist = 50, enemyLightningResist = 50, enemyChaosResist = 30 },
 	},
 }
+
+local CONTEXT_INPUTS = {
+	"enemyIsBoss", "enemyLevel", "enemyFireResist", "enemyColdResist", "enemyLightningResist", "enemyChaosResist",
+	"resistancePenalty",
+}
+
+-- Area level of the first waystone tier.
+local ENDGAME_LEVEL = 65
+
+-- { last character level, penalty }: none in Act 1, -10% for each later act. PoB always defaults to the endgame -60%.
+local RESIST_PENALTY = { { 15, 0 }, { 30, -10 }, { 44, -20 }, { 53, -30 }, { 59, -40 }, { 64, -50 } }
+local ENDGAME_RESIST_PENALTY = -60
+
+local function resist_penalty(level)
+	for _, step in ipairs(RESIST_PENALTY) do
+		if level > 0 and level <= step[1] then return step[2] end
+	end
+	return ENDGAME_RESIST_PENALTY
+end
+
+-- An absent key leaves the input unset, and PoB's own default applies.
+local function context_inputs(preset, level, own_penalty)
+	local out = { enemyIsBoss = preset.boss, resistancePenalty = own_penalty or resist_penalty(level) }
+	if level >= preset.level then out.enemyLevel = preset.level end
+	if level >= ENDGAME_LEVEL then
+		for key, value in pairs(preset.resists) do out[key] = value end
+	end
+	return out
+end
 
 local function num(v)
 	return type(v) == "number" and v or 0
@@ -95,12 +128,33 @@ local function read_file(path)
 	return s
 end
 
-local function apply_context(context_name)
-	local overrides = CONTEXTS[context_name or STATE.context] or CONTEXTS.MAP
-	for k, v in pairs(overrides) do
-		build.configTab.input[k] = v
+-- Penalty the player chose in PoB, per config set. PoB fills every input with its default, so only a different value counts.
+local function remember_penalties()
+	local tab = build.configTab
+	local default = (tab.defaultState or {}).resistancePenalty or ENDGAME_RESIST_PENALTY
+	STATE.own_penalty = {}
+	local function keep(id, input)
+		local value = input and input.resistancePenalty
+		if value ~= nil and value ~= default then STATE.own_penalty[id] = value end
 	end
-	build.configTab:BuildModList()
+	for id, set in pairs(tab.configSets or {}) do keep(id, set.input) end
+	keep(tab.activeConfigSetId or 1, tab.input)
+end
+
+local function set_context_inputs()
+	local tab = build.configTab
+	local level = tonumber(build.characterLevel) or 0
+	local own = (STATE.own_penalty or {})[tab.activeConfigSetId or 1]
+	local inputs = context_inputs(CONTEXTS[STATE.context] or CONTEXTS.MAP, level, own)
+	for _, key in ipairs(CONTEXT_INPUTS) do
+		tab.input[key] = inputs[key]
+	end
+	STATE.context_level = build.characterLevel
+	tab:BuildModList()
+end
+
+local function apply_context()
+	set_context_inputs()
 	build.buildFlag = true
 	runCallback("OnFrame")
 end
@@ -138,6 +192,8 @@ end
 local function settle_frames()
 	for _ = 1, SETTLE_MAX_FRAMES do
 		local level = build.characterLevel
+		-- PoB's automatic level can cross a step of the context.
+		if STATE.context_level ~= nil and level ~= STATE.context_level then set_context_inputs() end
 		build.buildFlag = true
 		local t_frame = PERF.on and perf_now() or 0
 		if PERF.on then PERF.frames = PERF.frames + 1 end
@@ -325,12 +381,15 @@ local EVALUABLE_SLOTS = {
 	["Amulet"] = true,
 	["Ring 1"] = true,
 	["Ring 2"] = true,
+	["Ring 3"] = true,
 	["Weapon 1"] = true,
 	["Weapon 2"] = true,
 }
 
 local function is_evaluable_slot(slot_name)
-	return EVALUABLE_SLOTS[slot_name] == true
+	if not EVALUABLE_SLOTS[slot_name] then return false end
+	-- PoB accepts a third ring in every build, but only counts it for a character that has the slot.
+	return slot_name ~= "Ring 3" or build.itemsTab.slots[slot_name].shown() == true
 end
 
 -- Jewel sockets are dynamic per-build slots named "Jewel <nodeId>" or "<slot> Jewel Socket <n>".
@@ -393,6 +452,12 @@ local function resolve_compatible_jewel_sockets_for_item(item)
 	}
 end
 
+local function item_requirements(item)
+	local req = item and item.requirements or {}
+	return { level_req = req.level, req_str = req.strMod, req_dex = req.dexMod, req_int = req.intMod }
+end
+gde_item_requirements = item_requirements
+
 local function item_summary(item)
 	if not item or not item.base then
 		return nil
@@ -406,6 +471,7 @@ local function item_summary(item)
 		end
 		table.sort(tags)
 	end
+	local req = item_requirements(item)
 	return {
 		name = item.name,
 		base_name = item.baseName,
@@ -416,10 +482,10 @@ local function item_summary(item)
 		corrupted = item.corrupted or false,
 		quality = item.quality,
 		ilvl = item.itemLevel,
-		level_req = item.requirements and item.requirements.level or nil,
-		req_str = item.requirements and item.requirements.strMod or nil,
-		req_dex = item.requirements and item.requirements.dexMod or nil,
-		req_int = item.requirements and item.requirements.intMod or nil,
+		level_req = req.level_req,
+		req_str = req.req_str,
+		req_dex = req.req_dex,
+		req_int = req.req_int,
 		primary_slot = item:GetPrimarySlot(),
 		tags = tags,
 		weapon = item.base.weapon and true or false,
@@ -502,10 +568,15 @@ local function slot_item_summary(slot_name)
 	if not item then
 		return { slot = slot_name, physical_slot = physical_slot, equipped = false }
 	end
+	local req = item_requirements(item)
 	return {
 		slot = slot_name,
 		physical_slot = physical_slot,
 		equipped = true,
+		level_req = req.level_req,
+		req_str = req.req_str,
+		req_dex = req.req_dex,
+		req_int = req.req_int,
 		item_id = item.id,
 		base_name = item.baseName,
 		name = item.name,
@@ -1062,6 +1133,8 @@ local function set_active_loadout(name, force)
 	end
 	if force or not loadout_is_active(loadout) then
 		M.activate_loadout_compat(build, loadout, api)
+		-- The loadout may bring its own config set, still without the context.
+		set_context_inputs()
 		recalc()
 	end
 	settle_main_effect()
@@ -2040,7 +2113,7 @@ end
 function M.fingerprint_components()
 	local equipment = equipment_snapshot()
 	local config = {}
-	for k, v in pairs(CONTEXTS[STATE.context] or CONTEXTS.MAP) do
+	for _, k in ipairs(CONTEXT_INPUTS) do
 		config[k] = build.configTab.input[k]
 	end
 	local main_group = build.skillsTab.socketGroupList[build.mainSocketGroup]
@@ -2369,6 +2442,100 @@ end
 
 gde_snapshot_charm_state = snapshot_charm_state
 gde_restore_charm_state = restore_charm_state
+
+-- Unlike skill_key, it has to survive a pasted character and a PoB update: no list position, level or stat set.
+local function choice_id(identity)
+	return table.concat({
+		identity.skill_id or "", identity.source ~= "" and "item" or "gem", identity.slot or "", table.concat(identity.gems or {}, ","),
+	}, "|")
+end
+
+-- Every skill of the enabled groups. PoB2 0.27 leaves the list of a group empty until its weapon set is the one in use.
+function M.each_skill(visit)
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled and group.slotEnabled ~= false then
+			if #(group.displaySkillList or {}) == 0 and #(group.gemList or {}) > 0 then
+				build.mainSocketGroup = index
+				if not pcall(recalc) then STATE.healthy = true end
+			end
+			for selector, skill in ipairs(group.displaySkillList or {}) do
+				local identity = group_identity(index, group, nil, skill, selector)
+				if identity.skill_id ~= "" and visit(index, group, selector, identity) then return end
+			end
+		end
+	end
+end
+
+-- The skill with this id or, when its gems changed, the same skill with the most supports in common.
+function M.find_choice(wanted)
+	local wanted_skill, wanted_gems = wanted:match("^([^|]*)|.*|([^|]*)$")
+	local gems = {}
+	for gem in (wanted_gems or ""):gmatch("[^,]+") do gems[gem] = true end
+	local best, best_score
+	M.each_skill(function(index, _, selector, identity)
+		local exact = choice_id(identity) == wanted
+		local score = 0
+		for _, gem in ipairs(identity.gems) do
+			if gems[gem] then score = score + 1 end
+		end
+		if exact or (identity.skill_id == wanted_skill and score > (best_score or -1)) then
+			best, best_score = { index = index, selector = selector }, score
+		end
+		return exact
+	end)
+	return best
+end
+
+local function select_skill(index, selector)
+	local group = build.skillsTab.socketGroupList[index]
+	build.mainSocketGroup = index
+	group.mainActiveSkill = selector
+	group.mainActiveSkillCalcs = selector
+	recalc()
+end
+
+-- Going back to the build's own skill, or changing the sets, needs a fresh load (pob-host-process.cjs).
+function M.set_main_skill(wanted)
+	-- PoB2 can create an item's group again in another position, and the main skill becomes another one.
+	local kept = STATE.choice
+	if kept and kept.wanted == wanted and kept.id == choice_id(main_skill_identity()) then return { id = kept.id } end
+	STATE.choice = nil
+	local snap = snapshot_skill_state()
+	local found = M.find_choice(wanted)
+	restore_skill_state(snap)
+	if not found then
+		recalc()
+		return {}
+	end
+	select_skill(found.index, found.selector)
+	STATE.weapon_set = nil
+	STATE.choice = { wanted = wanted, id = choice_id(main_skill_identity()) }
+	return { id = STATE.choice.id }
+end
+
+-- Makes every skill of the build the main one in turn, as picking it would, and puts the build back.
+function M.measure_skills()
+	local snap = snapshot_skill_state()
+	local before = collect_metrics()
+	local rows, seen = {}, {}
+	local ok, err = pcall(M.each_skill, function(index, _, selector, identity)
+		local id = choice_id(identity)
+		if seen[id] or identity.damage_target == false then return end
+		seen[id] = true
+		if pcall(select_skill, index, selector) then
+			rows[#rows + 1] = { id = id, identity = main_skill_identity(), metrics = collect_metrics() }
+		else
+			-- One skill PoB cannot calculate does not take the others with it.
+			STATE.healthy = true
+		end
+	end)
+	restore_skill_state(snap)
+	recalc()
+	-- Not exactly as before: the next load reads the file again.
+	if not metrics_equal(collect_metrics(), before, 0.5) then STATE.revision = nil end
+	if not ok then error(err) end
+	return { skills = rows }
+end
 
 local function semantic_state()
 	local main = main_skill_identity()
@@ -3073,8 +3240,10 @@ local function tx_begin(params)
 	}
 	-- Raw node references: jewels that replace node data or masteries need the actual prior value restored.
 	ctx.true_alloc_snapshot = {}
+	ctx.true_granted_snapshot = {}
 	for id, node in pairs(build.spec.allocNodes or {}) do
 		ctx.true_alloc_snapshot[id] = node
+		ctx.true_granted_snapshot[id] = node.isGrantedPassive
 	end
 	ctx.true_hash_overrides_snapshot = {}
 	for id, node in pairs(build.spec.hashOverrides or {}) do
@@ -3181,14 +3350,31 @@ local function repair_id_table(current, wanted_snapshot, on_add, on_remove)
 	return changed
 end
 
+-- PoB only takes back a passive given by an item when it carries both marks. Quest nodes are free without being granted.
+local function mark_granted(node, granted)
+	node.isGrantedPassive = granted
+	node.isFreeAllocate = granted
+end
+
 local function repair_tree_allocation(ctx)
 	local spec = build.spec
 	local changed = false
 	if repair_id_table(
 		spec.allocNodes or {},
 		ctx.true_alloc_snapshot or {},
-		function(id, node) if spec.nodes[id] then spec.nodes[id].alloc = true; spec.allocNodes[id] = spec.nodes[id] end end,
-		function(id) if spec.nodes[id] then spec.nodes[id].alloc = false end; spec.allocNodes[id] = nil end
+		function(id)
+			local node = spec.nodes[id]
+			if not node then return end
+			node.alloc = true
+			if ctx.true_granted_snapshot[id] then mark_granted(node, true) end
+			spec.allocNodes[id] = node
+		end,
+		function(id)
+			local node = spec.nodes[id]
+			if node then node.alloc = false end
+			if node and node.isGrantedPassive then mark_granted(node, nil) end
+			spec.allocNodes[id] = nil
+		end
 	) then changed = true end
 	-- Removing the jewel doesn't undo ReplaceNode; re-apply it as PoB's load path does.
 	if repair_id_table(
@@ -3920,7 +4106,7 @@ function M.dispatch(req)
 		if STATE.loaded and STATE.healthy and STATE.build_path == path and requested_revision ~= nil and STATE.revision == requested_revision then
 			if requested_context ~= STATE.context then
 				STATE.context = requested_context
-				apply_context(STATE.context)
+				apply_context()
 				recalc()
 			end
 			STATE.active_loadout = active_loadout_name()
@@ -3955,10 +4141,12 @@ function M.dispatch(req)
 		STATE.healthy = true
 		STATE.build_path = path
 		STATE.weapon_set = nil
+		STATE.choice = nil
 		STATE.auto_level = nil
 		STATE.revision = requested_revision
 		STATE.context = requested_context
-		apply_context(STATE.context)
+		remember_penalties()
+		apply_context()
 		recalc()
 		settle_main_effect()
 		STATE.active_loadout = active_loadout_name()
@@ -3986,7 +4174,7 @@ function M.dispatch(req)
 			error({ code = "CALC_FAILED", message = "unknown context: " .. tostring(ctx) })
 		end
 		STATE.context = ctx
-		apply_context(ctx)
+		apply_context()
 		recalc()
 		return { context = ctx, metrics = collect_metrics() }
 	end
@@ -4017,6 +4205,14 @@ function M.dispatch(req)
 
 	if method == "set_active_tree_set" then
 		return set_active_tree_set(params.tree_set_id)
+	end
+
+	if method == "set_main_skill" then
+		return M.set_main_skill(tostring(params.id or ""))
+	end
+
+	if method == "measure_skills" then
+		return M.measure_skills()
 	end
 
 	if method == "get_equipment" then
@@ -4091,7 +4287,7 @@ function M.dispatch(req)
 	if method == "get_metrics" then
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 			recalc()
 		end
 		return { context = STATE.context, raw = collect_metrics(), fingerprint = M.fingerprint_components() }
@@ -4169,7 +4365,7 @@ function M.dispatch(req)
 		local replacements = params.replacements or {}
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 
 		local changes = {}
@@ -4199,7 +4395,7 @@ function M.dispatch(req)
 	if method == "evaluate_item_slots" then
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 		if not params.item_raw then error({ code = "ITEM_PARSE_FAILED", message = "item_raw is required" }) end
 		return run_item_slot_evaluation(params.slots, params.item_raw, params)
@@ -4208,7 +4404,7 @@ function M.dispatch(req)
 	if method == "evaluate_item_variants" then
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 		return run_item_variant_evaluation(params.slots, params.item_raws, params)
 	end
@@ -4220,7 +4416,7 @@ function M.dispatch(req)
 		if not item_raw then error({ code = "ITEM_PARSE_FAILED", message = "item_raw is required" }) end
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 
 		if build.itemsTab.slots[slot] == nil then
@@ -4248,7 +4444,7 @@ function M.dispatch(req)
 		if not slot then error({ code = "SLOT_INVALID", message = "slot is required" }) end
 		if params.context and params.context ~= STATE.context then
 			STATE.context = params.context
-			apply_context(params.context)
+			apply_context()
 		end
 
 		if build.itemsTab.slots[slot] == nil or M.fingerprint_components().equipment[slot] == nil then

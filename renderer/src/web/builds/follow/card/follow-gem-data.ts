@@ -28,6 +28,7 @@ export class FollowGemData {
   private readonly icons = signal<Record<string, string>>({});
   private readonly ptByEn = signal<Record<string, string>>({});
   private readonly mode = computed(() => this.data.namesMode());
+  readonly names = computed(() => Object.keys(this.catalog()));
   private started = false;
 
   load(): void {

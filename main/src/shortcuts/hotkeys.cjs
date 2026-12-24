@@ -46,8 +46,8 @@ const rewardsWindow = require('../rewards-scan/rewards-window.cjs');
 // Windows repeats a held hotkey: each one runs once per press (ESC has its own hold logic).
 const pressGuard = createPressGuard({ isKeyDown, vkOf, repeatDelayMs: keyRepeatDelayMs });
 
-// Keys the app sends to the game, and the game's own copy keys: as a hotkey they would trigger on every copy or paste.
-const SENT_KEYS = new Set(['ctrl+alt+c', 'ctrl+c', 'ctrl+v', 'ctrl+f', 'ctrl+a']);
+// Keys the app sends to the game, and the game's own copy keys: as a hotkey they would trigger on every copy or paste. Alt+F4 closes the game.
+const SENT_KEYS = new Set(['ctrl+alt+c', 'ctrl+c', 'ctrl+v', 'ctrl+f', 'ctrl+a', 'alt+f4']);
 
 // Windows registers a symbol key by its place on a US keyboard: on other layouts (ABNT2: ') the hotkey never fires.
 // Only = and - sit in the same place. Kept in step with isLayoutKey (renderer ui/key-label.ts).
@@ -59,7 +59,7 @@ function isLayoutKey(accel) {
 
 function tryRegister(accel, fn) {
   if (SENT_KEYS.has(String(accel).toLowerCase().replace(/\s+/g, ''))) {
-    dlog('atalho ignorado (tecla que o app manda ao jogo)', { key: accel });
+    dlog('atalho ignorado (tecla reservada)', { key: accel });
     return false;
   }
   if (isLayoutKey(accel)) {
@@ -160,7 +160,7 @@ function registerHotkeys() {
   bindFn(hk.lastWhisperHideout, () => tradeRequestsIpc.lastWhisperAction('hideout', hk.lastWhisperHideout));
   bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks', hk.lastWhisperThanks));
 
-  // --- slot: rewards --- (experimental.json only; empty by default; one press = one capture)
+  // --- slot: rewards --- (off until turned on; empty by default; one press = one capture)
   if (rewardsScan.rewardsScanOn() && hk.rewardsScan) {
     bindFn(hk.rewardsScan, () => rewardsScan.scanOnce());
     rewardsScan.prepareRewardsScan();

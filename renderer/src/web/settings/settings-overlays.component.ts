@@ -42,6 +42,7 @@ type RunesBlock = 'runes';
 
 // --- slot: rewards ---
 import { RewardsScanSettingsComponent } from '../rewards-scan/rewards-scan-settings.component';
+import { RemnantSettingsComponent } from '../rewards-scan/remnant-settings.component';
 
 // --- slot: follow ---
 type FollowBlock = 'follow';
@@ -69,7 +70,7 @@ const NOTICE_TEST_MS = 13_000;
 
 @Component({
   selector: 'app-settings-overlays',
-  imports: [TPipe, IconComponent, SelectComponent, NgTemplateOutlet, SettingsAppearanceComponent, SettingsBehaviorComponent, SettingsDisplayComponent, RewardsScanSettingsComponent],
+  imports: [TPipe, IconComponent, SelectComponent, NgTemplateOutlet, SettingsAppearanceComponent, SettingsBehaviorComponent, SettingsDisplayComponent, RewardsScanSettingsComponent, RemnantSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display: contents' },
   templateUrl: './settings-overlays.component.html',

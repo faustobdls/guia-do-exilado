@@ -75,6 +75,8 @@ export interface PobBuildProfile {
   itemSetId?: string;
   treeSetId?: string;
   loadoutId?: string;
+  // Used instead of the build's main skill (PobDamageSkill.id).
+  skillId?: string;
   meta?: PobBuildMeta;
   updatedAt?: number;
 }
@@ -243,6 +245,27 @@ export interface CharacterConfig {
   sourceUrl: string;
 }
 
+// cells: '<tile>:<room>:<tier>:<exits>:<flags>', see vaal-temple/temple-codec.ts.
+export interface SavedTemple {
+  id: string;
+  name: string;
+  goal: string;
+  tier4: boolean;
+  cells: string[];
+}
+
+export interface TempleRun {
+  goal: string;
+  tier4: boolean;
+  cells: string[];
+  hand: string[];
+  inventory: string[];
+  turn: number;
+  // Cards placed and the run is on: the next step is marking the rooms that are gone.
+  after: boolean;
+  lost: number[];
+}
+
 export type UltrawideMode = 'auto' | 'always' | 'never';
 
 export interface AppConfig {
@@ -307,15 +330,14 @@ export interface AppConfig {
     lastWhisperThanks: string;
     // --- slot: whiteboard ---
     whiteboard: string;
-    // --- slot: rewards --- (experimental.json only; empty by default)
+    // --- slot: rewards --- (empty until the reading is turned on)
     rewardsScan: string;
   };
   // pos/pinned are changed only by the main process; turns: "<area> <drawing>" -> quarter turns 0-3 and flip.
   layouts: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean; turns?: Record<string, { r: number; f: boolean }> };
 
   // --- slot: anoints ---
-  // reforge = count emotions made from 3 of the previous one.
-  anoints: { stock: Record<string, number>; reforge: boolean; sortDesc: boolean };
+  anoints: { sortDesc: boolean };
 
   // --- slot: gems ---
   gems: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
@@ -332,8 +354,9 @@ export interface AppConfig {
   runes: { enabled: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
 
   // --- slot: rewards ---
-  // Experimental Ritual / Well of Souls reading (only with experimental.json); minExalted = rewards worth this much are highlighted.
-  rewardsScan: { enabled: boolean; minExalted: number };
+  // remnant = prices over the game's Runeshape Combinations list, off by default.
+  // enabled = experimental Ritual / Well of Souls reading (only with experimental.json); minExalted = rewards worth this much are highlighted.
+  rewardsScan: { enabled: boolean; minExalted: number; remnant: boolean };
 
   // --- slot: follow ---
   // character and characters (build library) are kept by the main process, like activeId.
@@ -343,6 +366,10 @@ export interface AppConfig {
   // --- slot: live ---
   // card = show new listings over the game (off: only the Windows notification); pos/pinned are changed by the main process.
   live: { card: boolean; sound: boolean; volume: number; pos?: { x: number; y: number } | null; pinned?: boolean };
+
+  // --- slot: vaal temple ---
+  // current = the layout being built; saved = My layouts; run = the player's own temple in the game.
+  temple: { current: SavedTemple | null; saved: SavedTemple[]; run: TempleRun | null };
 
   // --- slot: castles ---
   // account = Name#1234 to find the player's castles; league = API league name ('' = follow price.league); card = HUD card;
@@ -494,7 +521,7 @@ export type QuestVerb = 'use' | 'give' | 'take' | 'place' | 'sacrifice';
 
 export interface HudQuestItem {
   name: string;
-  icon: string;
+  icon?: string;
   verb: QuestVerb;
 }
 
@@ -503,6 +530,8 @@ export type WidgetKind = 'alarm' | 'note';
 export interface WidgetSnapshot {
   // Set by the main process for each window: the capsule sits on the right side of the screen and opens to the left.
   right?: boolean;
+  // Same: css px that fit its screen.
+  maxHeight?: number;
   alarmOverlay: boolean;
   // `at`: set for a time of day (no pause or restart).
   alarms: { id: string; label: string; time: string; state: 'running' | 'paused' | 'ringing'; pct: number; at: boolean; detail: string }[];
@@ -527,14 +556,38 @@ export interface TimerRun {
   lastAct?: number;
 }
 
+export interface GuideProgress {
+  stepId: string | null;
+  finished?: boolean;
+}
+
+export interface TimerProgress {
+  run: TimerRun | null;
+  currentAct: number;
+  manualPause: boolean;
+}
+
+export interface SavedCampaign {
+  guide: GuideProgress;
+  timer: TimerProgress;
+  className: string;
+  level: number | null;
+  // Level-ups seen with it.
+  seen: number;
+  at: number;
+  // Seen in a single session, already in maps: most likely a party member.
+  guest?: true;
+}
+
 export interface PersistedState {
-  guide: { stepId: string | null; finished?: boolean };
-  timer: {
-    run: TimerRun | null;
-    currentAct: number;
-    manualPause: boolean;
-  };
+  // The campaign on screen, of `owner`.
+  guide: GuideProgress;
+  timer: TimerProgress;
   history: TimerRun[];
+  owner: string;
+  // Nobody leveled up since the last login: `characters[owner]` is still the safe copy.
+  unsure: boolean;
+  characters: Record<string, SavedCampaign>;
 }
 
 export type OverlaySizeKind = 'hud' | 'alarm' | 'note' | 'price' | 'compare' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes' | 'follow' | 'notice' | 'live' | 'castles' | 'treq';

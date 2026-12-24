@@ -14,7 +14,7 @@
             </span>
             @if (r.price) {
               <span class="plate" [title]="r.price.text">
-                {{ r.price.amount }}
+                {{ amount(r.price.amount) }}
                 @if (r.price.image) {
                   <img [src]="r.price.image" [alt]="r.price.text" draggable="false" />
                 } @else {
@@ -46,7 +46,7 @@
           <span class="time">{{ clock(left(r.tokenExp)) }}</span>
         }
         @if (r.canWhisper) {
-          <button class="go" [class.ic]="r.canTravel" [disabled]="busy() === r.key" [appBusy]="busy() === r.key" (click)="whisper(r, $event)" [title]="'live.whisperHint' | t" [attr.aria-label]="'live.whisper' | t">
+          <button class="go buy" [class.ic]="r.canTravel" [disabled]="busy() === r.key" [appBusy]="busy() === r.key" (click)="whisper(r, $event)" [title]="'live.whisperHint' | t" [attr.aria-label]="'live.whisper' | t">
             <app-icon name="chat" [size]="15" [stroke]="2" />
             @if (!r.canTravel) {
               {{ 'live.whisper' | t }}
@@ -74,7 +74,7 @@
           </div>
           @if (r.price) {
             <span class="pr" [title]="r.price.text">
-              {{ r.price.amount }}
+              {{ amount(r.price.amount) }}
               @if (r.price.image) {
                 <img [src]="r.price.image" [alt]="r.price.text" />
               } @else {
@@ -89,7 +89,7 @@
           </button>
         }
         @if (r.canWhisper) {
-          <button class="go" [class.ic]="r.canTravel" [disabled]="busy() === r.key" [appBusy]="busy() === r.key" (click)="whisper(r, $event)" [title]="'live.whisperHint' | t" [attr.aria-label]="'live.whisper' | t">
+          <button class="go buy" [class.ic]="r.canTravel" [disabled]="busy() === r.key" [appBusy]="busy() === r.key" (click)="whisper(r, $event)" [title]="'live.whisperHint' | t" [attr.aria-label]="'live.whisper' | t">
             <app-icon name="chat" [size]="14" [stroke]="2" />
             @if (!r.canTravel) {
               {{ 'live.whisper' | t }}
@@ -142,7 +142,7 @@
             @if (x.maxPrice; as m) {
               <span class="pr" [title]="m.text ?? ''">
                 <small class="up">{{ 'live.upTo' | t }}</small>
-                {{ m.amount }}
+                {{ amount(m.amount) }}
                 @if (m.image) {
                   <img [src]="m.image" [alt]="m.text ?? ''" />
                 } @else {

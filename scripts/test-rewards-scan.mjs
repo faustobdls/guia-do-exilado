@@ -69,6 +69,10 @@ same([rem.kind, rem.lines.length], ['remnant', 3], 'Remnant: a lista da esquerda
 // Real screen (22/12/2026), names only: the title is not read and a gem comes without its level.
 const fire = [["2x Gemcutter's Prism", 355, 164, 180, 15], ["2x Glassblower's Bauble", 334, 211, 202, 16], ["IX Lesser Jeweller's Orb", 338, 259, 198, 18], ['Uncut Spirit Gem', 388, 308, 147, 18], ['2x Orb of Transmutation', 326, 354, 209, 15], ['2x Orb of Augmentation', 330, 401, 204, 20]].map((l) => L(...l));
 same([classifyScreen(fire, 1080).kind, classifyScreen(fire, 1080).lines.length], ['remnant', 6], 'Remnant: tela real');
+// Real screen (24/12/2026): verisium remnant, title misread and a single "1x" line.
+const veri = ['lx Thaumaturgic Flux (Level 19)', "' g' Skill Level 20: Verisium Manifestations", 'Level 20: Powered by Verisium', 'Verisium Pile', 'Support: Scouring Flame'].map((t, i) => L(t, 260, 158 + i * 47, 260, 18));
+same([classifyScreen(veri, 1073).kind, classifyScreen(veri, 1073).lines.length], ['remnant', 5], 'Remnant: painel só com gemas');
+same(classifyScreen(veri.slice(3), 1073).kind, 'none', 'uma linha de gema sozinha não basta');
 const nr = namesRegion(1920, 1080);
 ok(fire.every((l) => l.x > nr.x && l.x + l.w < nr.x + nr.width && l.y > nr.y && l.y + l.h < nr.y + nr.height), 'Remnant: a segunda leitura cobre todos os nomes');
 same(namesRegion(5120, 2160, 640).x - 640, namesRegion(3840, 2160).x, 'Remnant: ultrawide');
@@ -277,9 +281,11 @@ same(Object.keys(src).filter((f) => /desktopCapturer\.getSources/.test(src[f])),
 ok(!/\b(keybd_event|sendInput|SendInput|sendItemCopy|mouse_event)\b/.test(Object.values(src).join('\n')), 'nenhuma tecla ou clique mandado ao jogo');
 ok(/if \(!foregroundInfo\(\)\.poeFocused\) return/.test(src['rewards-scan.cjs']), 'só com o jogo em foco');
 const hotkeys = fs.readFileSync(path.join(root, 'main/src/shortcuts/hotkeys.cjs'), 'utf8');
-ok(/if \(rewardsScan\.rewardsScanOn\(\) && hk\.rewardsScan\) \{\s*bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com o arquivo experimental');
+ok(/if \(rewardsScan\.rewardsScanOn\(\) && hk\.rewardsScan\) \{\s*bindFn\(hk\.rewardsScan/.test(hotkeys), 'tecla só registrada com a leitura ligada');
 const cfgSrc = fs.readFileSync(path.join(root, 'renderer/src/web/background/config.service.ts'), 'utf8');
 ok(/rewardsScan: ''/.test(cfgSrc), 'tecla vazia por padrão');
+ok(/rewardsScan: \{[^}]*remnant: false/.test(cfgSrc), 'preço no painel de runas desligado por padrão');
+ok(/!rewardsScanAvailable\(\) && found\.kind !== 'remnant'/.test(src['rewards-scan.cjs']), 'sem o arquivo experimental, só o painel de runas');
 ok(!/-EncodedCommand/.test(src['ocr.cjs']), 'sem comando codificado (o caminho da imagem vai por variável de ambiente)');
 ok(/mkdtemp\(/.test(src['ocr.cjs']) && /clearLeftovers\(root\)/.test(src['ocr.cjs']), 'OCR em pasta própria, sobras apagadas antes');
 ok(!/icon-match\.cjs|findInGrid\(|nativeImage/.test(src['rewards-scan.cjs']), 'busca de ícones fora da thread principal');

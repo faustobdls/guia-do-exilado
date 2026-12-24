@@ -291,6 +291,43 @@ for (const round of [false, true])
   for (const [id, mark] of Object.entries(markIs)) check(markOf(marks, id) === mark, `marca de ${id}: devia ser "${mark}" e é "${markOf(marks, id)}"`);
   check(!searchFor(appDefs, profile({ ranks: { '000': 4, '048': 0 } }), D, tokens, 'en').text, 'modificador desconhecido não entra na busca');
 
+  // Never "Good" when the danger cannot be seen: unidentified, or an avoided mod behind the closed eye.
+  {
+    const chains = copied.find((b) => /Temporal Chains/.test(b));
+    check(!!chains, 'falta pedra com Temporal Chains nas cópias');
+    const see = (p, raw = chains) => {
+      const { v } = card(raw, p, D);
+      return `${v.kind} ${v.key.length} ${v.hiddenAvoid}`;
+    };
+    const only = { '000': 0, ...Object.fromEntries(current.map((d) => [d.id, 0])) };
+    const is = (got, want, what) => check(got === want, `${what}: devia ser "${want}" e é "${got}"`);
+    is(see(profile({ ranks: { ...only, '048': 4 } })), 'low 1 0', 'mod evitado à vista');
+    is(see(profile({ ranks: { ...only, '048': 4 }, hidden: { '048': true } })), 'hid 0 1', 'mod evitado e escondido');
+    is(see(profile({ ranks: only, hidden: { '048': true } })), 'good 0 0', 'mod escondido que não é evitado');
+    is(see(profile({ ranks: { ...only, '048': 1 }, hidden: { '048': true } })), 'good 0 0', 'mod fácil e escondido');
+    is(see(profile({ ranks: { ...only, '048': 4 }, hidden: { '048': true }, interest: { '058': 3 } })), 'hid 0 1', 'escondido vence "falta o que você procura"');
+    const other = card(chains, none, D).mp.ids.find((id) => id !== '048');
+    check(!!other, 'a pedra devia ter um segundo mod');
+    is(see(profile({ ranks: { ...only, '048': 4, [other]: 2 }, hidden: { '048': true } })), 'low 1 1', 'outro perigo à vista mantém o risco e conta o escondido');
+    // The risk is how many mods to avoid it has, whatever rating an older version stored: 1 low, 2 medium, 3 or more high.
+    const many = copied.find((b) => new Set(card(b, none, D).mp.ids).size >= 4);
+    check(!!many, 'falta pedra com quatro mods nas cópias');
+    const ids = [...new Set(card(many, none, D).mp.ids)];
+    ['good', 'low', 'mid', 'high', 'high'].forEach((kind, n) => {
+      for (const rank of [2, 3, 4]) {
+        const ranks = { ...only, ...Object.fromEntries(ids.slice(0, n).map((id) => [id, rank])) };
+        is(see(profile({ ranks }), many), `${kind} ${n} 0`, `${n} mods evitados com nota ${rank}`);
+      }
+    });
+    const odd = chains.replace(/Players are periodically Cursed with Temporal Chains/, 'Players juggle while running');
+    is(see(profile({ ranks: { ...only, '000': 3 } }), odd), 'low 1 0', 'modificador desconhecido conta como um');
+    is(see(profile({ ranks: { ...only, '000': 3 }, hidden: { '000': true } }), odd), 'hid 0 1', 'modificador desconhecido e escondido');
+    const unid = ['Item Class: Waystones', 'Rarity: Rare', 'Waystone (Tier 15)', '--------', 'Item Level: 81', '--------', 'Unidentified'].join('\n');
+    is(see(none, unid), 'unid 0 0', 'não identificada');
+    is(see(profile({ interest: { '058': 3, 'p-pack': 2 } }), unid), 'unid 0 0', 'não identificada não diz que falta algo');
+    is(see(none, unid.replace('Rarity: Rare', 'Rarity: Normal').replace('\n--------\nUnidentified', '')), 'good 0 0', 'pedra normal continua boa');
+  }
+
   // Starred properties always get a tile, first, even when the waystone has all five.
   const five = copied.find((b) => ['Item Rarity', 'Pack Size', 'Monster Rarity', 'Monster Effectiveness', 'Waystone Drop Chance'].every((l) => b.includes(l + ':')));
   const packStar = profile({ interest: { 'p-pack': 3, 'p-quantity': 3 }, mins: { pack: 20 } });
@@ -326,10 +363,19 @@ for (const round of [false, true])
   reads(['Area contains 2 additional Abysses'], '302');
   reads(['Area contains an additional Incubator Queen'], '306');
   reads(['Natural Rare Monsters in Area have 1 extra Abyssal Modifier'], '311');
+  reads(['Monsters inflict 1 Grasping Vine on Hit'], '315');
+  reads(['Área contém 3 Abismos adicionais'], '302');
+  reads(['Área contém 1 Rainhas Incubadoras adicionais'], '306');
+  reads(['Fossos Abissais na área sempre têm recompensas'], '310');
+  reads(['Monstros infligem 1 Vinhas Constringentes ao atingir'], '315');
+  const cycling = card(stone(['Players and their Minions deal no damage for 3 out of every 10 seconds']), none, D).mp.mods[0];
+  check(cycling.id === '313' && cycling.value === '3/10', `card: 313 com os dois números (lido: ${cycling.value})`);
   reads(['Players have -20% more Cooldown Recovery Rate'], '057');
   reads(['Abysses in Map spawn 30% increased Monsters'], '303');
   reads(['Abyssal Monsters in Map have increased Difficulty and Reward for each closed Pit'], '309');
 }
+
+for (const id of ['302', '303', '304', '306', '309', '310', '311', '312', '313', '314', '315', '316', '317']) check(current.some((d) => d.id === id && d.ptPatterns?.length), `${id} sem texto em português`);
 
 // 10. Portuguese client: the card translates to the trade site's English (only with the app's trade cache on this PC).
 const tradeDir = process.env.APPDATA && path.join(process.env.APPDATA, 'guia-do-exilado', 'price-data');

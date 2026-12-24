@@ -40,7 +40,7 @@ export const HELP_EN: HelpSection[] = [
       { t: 'h', text: 'Open the app during a run' },
       {
         t: 'p',
-        text: 'With the game in focus, **hold** [[hk:guideHold]]. The Guide shows up on top of the game without pausing it. A quick tap on the key still works normally in the game. If you prefer a key you just press, pick one in **Open the Guide**, under **Start here → All hotkeys**. Clicking back on the game hides the Guide.',
+        text: 'With the game in focus, **hold** [[hk:guideHold]]. The Guide shows up on top of the game without pausing it. A quick tap on the key still works normally in the game. If you prefer a key you just press, pick one in **Open the Guide**, under **Start here → Hotkeys**. Clicking back on the game hides the Guide.',
       },
       { t: 'h', text: 'Closing and updating' },
       {
@@ -150,7 +150,7 @@ export const HELP_EN: HelpSection[] = [
       { t: 'demo', demo: 'f6', caption: 'Favorite searches for a Crossbow campaign.' },
       {
         t: 'tip',
-        text: '**Tip:** you can change how the quick menu works in **Settings → Regex and maps**, including which searches show up, closing the menu automatically and pasting the Regex into the game.',
+        text: '**Tip:** you can change how the quick menu works in **Settings → Regex and maps**, including which searches show up, closing the menu automatically and remembering your last choice.',
       },
       { t: 'goto', label: 'Open Regex', route: '/regex' },
     ],
@@ -356,7 +356,6 @@ export const HELP_EN: HelpSection[] = [
           '**Gear and other items**: shortcuts to the Wiki, PoE2DB and Craft of Exile. On gear, the **Upgrader** button sends the item there and looks on the trade site for something better for the same slot of your build.',
           '**Waystones**: the map rating, explained in the Maps section.',
           '**Gems**: the gem groups of your build, at the stage of your level. Use [[hk:gemSetPrev]] and [[hk:gemSetNext]] to switch groups and click a gem to search for it in the game.',
-          '**Emotions (Liquid Ire and the others)**: the amount goes straight to the Instill tool.',
         ],
       },
       { t: 'h', text: 'Other panels' },
@@ -397,6 +396,11 @@ export const HELP_EN: HelpSection[] = [
           '**Categories**: the left menu has Currency, Fragments, Runes, Essences, Gems, Delirium and more. The star saves an item to your **Favorites**.',
           '**Highlights**: the top shows the items in the spotlight right now, along with the league choice.',
           '**Change**: each item shows its current value, a small chart and how much the price changed in the last 7 days.',
+          '**Rates**: what each currency is worth now and how much was traded per hour.',
+          '**League start**: what went up and down the most in the first week of the last leagues.',
+          '**Flip**: what you can buy and sell for a gain in the in-game exchange.',
+          '**By name**: search a unique, gem, currency or base and see its average price.',
+          '**Gamble**: bases worth an Orb of Chance.',
           '**Converter**: converts values between currencies, for example how many Exalted Orbs a Divine Orb is worth.',
           '**Exalted or Chaos**: next to the league you choose the currency of the low prices. The price check and the stage value in Guide build use it too.',
         ],
@@ -474,6 +478,33 @@ export const HELP_EN: HelpSection[] = [
     ],
   },
   {
+    id: 'templo',
+    icon: 'diamond',
+    title: 'Vaal Temple (beta)',
+    short: "Plan Atziri's temple before spending your cards.",
+    intro: "Build Atziri's temple here at your own pace, outside the game. It helps most when you don't know where to place a room, or when you want to plan the whole temple before you start. You don't need to memorise the rules: the app shows where each room fits and, when it doesn't fit, tells you why.",
+    blocks: [
+      {
+        t: 'list',
+        items: [
+          '**Build**: pick a room and click one of the lit tiles. You can save your layouts and copy a code so a friend can open the same temple in their app.',
+          '**My temple**: for when you are playing. Make the temple match yours, mark the cards and medallions you were given and click **Show where to place**. The app shows the order and the spot for each card.',
+          '**Ready layouts**: three finished temples, one to reach Atziri, one to farm the full temple and one with lots of Smithies. They all open step by step.',
+          '**Rooms and rules**: what each room gives at each tier and which rooms it works with.',
+        ],
+      },
+      {
+        t: 'p',
+        text: '**Example:** you were given a Path, a Garrison and a Smithy. Mark all three in My temple, click **Show where to place** and place them in the game in the order shown.',
+      },
+      {
+        t: 'tip',
+        text: '**Tip:** some rooms go away after the run. Click them in the app before the next round, and your temple stays the same as the one in the game.',
+      },
+      { t: 'goto', label: 'Open Vaal Temple', route: '/templo' },
+    ],
+  },
+  {
     id: 'ferramentas',
     icon: 'sliders',
     title: 'Tools',
@@ -494,7 +525,7 @@ export const HELP_EN: HelpSection[] = [
       { t: 'h', text: 'Instill' },
       {
         t: 'p',
-        text: 'Shows which passives you can make with your emotions. Type how many you have or hover over a stack in the game and press [[hk:omnikey]]. **All** also shows what is missing for the others. **Find in game** finds the passive for you.',
+        text: 'Look up a passive by name or effect and see the three emotions it needs. The order matters: follow the numbers 1, 2 and 3. **Find in game** finds the passive for you.',
       },
       { t: 'h', text: 'Alarms and Notes' },
       {

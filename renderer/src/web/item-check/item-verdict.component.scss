@@ -8,7 +8,9 @@
     --glow: 150, 180, 90;
   }
   &.st-mid,
-  &.st-miss {
+  &.st-miss,
+  &.st-unid,
+  &.st-hid {
     --vc: #f3c777;
     --glow: 232, 178, 90;
   }
@@ -28,6 +30,9 @@
   margin-top: 1px;
   color: #a99c8a;
   font-size: 15px;
+  &.warn {
+    color: #f3c777;
+  }
 }
 
 .stats {
@@ -96,21 +101,6 @@
   b {
     color: #fff3dc;
     font-weight: 700;
-  }
-}
-
-.meter {
-  display: flex;
-  gap: 3px;
-  flex: none;
-  i {
-    width: 7px;
-    height: 15px;
-    border-radius: 2px;
-    background: #33281e;
-    &.on {
-      background: #e8695a;
-    }
   }
 }
 

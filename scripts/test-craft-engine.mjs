@@ -73,7 +73,7 @@ assert.ok(alloys.length >= 3, 'alloys do arco');
   assert.equal(E.apply(fresh(), data, al, [], rnd).key, 'craft.err.needRare');
 }
 const socks = E.socketMaterials(data);
-assert.ok(socks.length > 20 && E.maxSockets(data) === 3);
+assert.ok(socks.length > 20 && E.maxSockets(data) === 4);
 let si = fresh();
 for (let i = 0; i < 2; i++) { const x = E.apply(si, data, socks.find((s) => !E.isBound(s.socket)), [], rnd); assert.ok(x.ok); si = x.item; }
 assert.equal(si.socketed.length, 2);
@@ -306,7 +306,9 @@ console.log('ok (runas presas)');
   assert.equal(bone('Wands'), 'Preserved Jawbone');
   assert.equal(E.defaultSockets(cls.Two_Hand_Swords), 2);
   assert.equal(E.defaultSockets(cls.Daggers), 1);
-  assert.equal(E.maxSockets(cls.Boots_dex), 2);
+  assert.equal(E.maxSockets(cls.Boots_dex), 3);
+  // Real traps come with 2 (3 on an Exceptional one).
+  assert.deepEqual([E.defaultSockets(cls.Traps), E.maxSockets(cls.Traps)], [2, 4]);
   assert.equal(E.maxSockets(cls.Quivers), 0);
   assert.equal(E.categoryOf(cls.Crossbows), 'weapon2');
   assert.equal(E.categoryOf(cls.Spears), 'weapon1');
@@ -414,4 +416,20 @@ console.log('ok (runas presas)');
   assert.equal(E.addManual(a.item, other, rnd, 'desecrated').key, 'craft.err.hasDesecrated');
   assert.ok(E.addManual(a.item, other, rnd, 'normal').ok);
   console.log('ok (um profanado só, também na mão)');
+}
+
+// Prices belong to one league: a saved copy without it is ignored, and another league keeps only the pictures.
+{
+  const { readPrices, withoutPrices } = await import('../renderer/src/web/craft/craft-prices.ts');
+  const now = 10 * 60 * 60 * 1000;
+  const info = { 'orb of annulment': { icon: 'a.png', ex: 115.7 } };
+  const saved = { at: now - 1000, league: 'Conquerors of Wraeclast', ex: 300, info };
+  assert.deepEqual(readPrices(JSON.stringify(saved), now), saved);
+  assert.equal(readPrices(JSON.stringify({ ...saved, league: undefined }), now), null);
+  assert.equal(readPrices(JSON.stringify({ ...saved, at: now - 7 * 60 * 60 * 1000 }), now), null);
+  assert.equal(readPrices('{', now), null);
+  assert.equal(readPrices(null, now), null);
+  assert.deepEqual(withoutPrices(info), { 'orb of annulment': { icon: 'a.png', ex: null } });
+  assert.equal(info['orb of annulment'].ex, 115.7);
+  console.log('ok (preços do craft presos à liga)');
 }

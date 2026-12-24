@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('exilado', {
   isElectron: true,
   config: {
     get: () => ipcRenderer.invoke('config:get'),
-    set: (cfg) => ipcRenderer.invoke('config:set', cfg),
+    set: (cfg, base) => ipcRenderer.invoke('config:set', cfg, base),
     onChanged: on('config:changed'),
   },
   state: {
@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('exilado', {
     loadBuild: (opts) => ipcRenderer.invoke('pob:load-build', opts),
     setPreset: (opts) => ipcRenderer.invoke('pob:set-preset', opts),
     evaluate: (opts) => ipcRenderer.invoke('pob:evaluate', opts),
+    damageSkills: (opts) => ipcRenderer.invoke('pob:damage-skills', opts),
     deleteXml: (filePath) => ipcRenderer.invoke('pob:delete-xml', filePath),
     buildData: (profileId) => ipcRenderer.invoke('pob:build-data', profileId),
   },
@@ -296,6 +297,10 @@ contextBridge.exposeInMainWorld('exilado', {
     request: (serviceId, mode, qty) => ipcRenderer.invoke('services:request', Number(serviceId), mode === 'copy' ? 'copy' : 'whisper', qty == null ? null : Number(qty)),
     requests: () => ipcRenderer.invoke('services:requests'),
     vouch: (requestId, stars, text) => ipcRenderer.invoke('services:vouch', Number(requestId), Number(stars), String(text ?? '')),
+    reminders: () => ipcRenderer.invoke('services:reminders'),
+    onReminders: on('services:reminders-changed'),
+    dismissReminder: (id) => ipcRenderer.invoke('services:reminder-dismiss', Number(id)),
+    rateReminder: (id, stars, text) => ipcRenderer.invoke('services:reminder-rate', Number(id), Number(stars), String(text ?? '')),
   },
 
   // --- slot: patrimony ---

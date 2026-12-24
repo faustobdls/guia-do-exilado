@@ -40,7 +40,7 @@ export class ItemTilesComponent {
       { id: 'wiki', icon: 'book', label: this.i18n.t('item.tile.wiki'), enabled: !!main },
       { id: 'db', icon: 'database', label: 'PoE2DB', enabled: !!main },
       { id: 'mods', icon: 'scroll', label: this.i18n.t('item.tile.mods'), enabled: !!modsPage },
-      { id: 'sim', icon: 'sliders', label: this.i18n.t('item.tile.simulator'), enabled: ['Normal', 'Magic', 'Rare'].includes(it.rarity) },
+      ...(this.state.simulable() ? [{ id: 'sim', icon: 'sliders', label: this.i18n.t('item.tile.simulator'), enabled: true }] : []),
       { id: 'craft', icon: 'hammer', label: 'Craft of Exile', enabled: true },
       // Always here: the comparison card switch (pob.enabled) is another feature.
       { id: 'upgrade', icon: 'swords', label: this.i18n.t('item.tile.upgrade'), enabled: canUpgrade(it.itemClass) && !it.unidentified },

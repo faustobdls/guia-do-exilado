@@ -39,8 +39,17 @@ function fromProfile(profile, xml, opts) {
   return { ...build, character: opts.character || '', pob: { profileId: profile.id, xmlPath: profile.xmlPath, mtimeMs: opts.mtimeMs } };
 }
 
+// The saved file keeps the creator's order; the main window publishes the stages in the order they are played.
+function inShownOrder(build, shown) {
+  if (shown?.id !== build.id) return build;
+  const at = new Map((shown.stages ?? []).map((s, i) => [s.id, i]));
+  const kept = build.stages.filter((s) => !s.skipped);
+  if (at.size !== kept.length || !kept.every((s) => at.has(s.id))) return build;
+  return { ...build, stages: kept.sort((a, b) => at.get(a.id) - at.get(b.id)) };
+}
+
 // Caps on a gem and Alt+T read the followed build in the shape of a PoB build: one gem set and one tree per stage.
-function toBuildData(build, current, stageName) {
+function toBuildData(build, current, stageName, bases = []) {
   // Skipped stages (branches the player does not take) are left out; "current" counts only the others, as the Alt+B card gets them.
   const stages = build.stages.filter((s) => !s.skipped);
   const at = Number.isInteger(current) && current >= 0 ? Math.min(current, Math.max(0, stages.length - 1)) : 0;
@@ -59,8 +68,16 @@ function toBuildData(build, current, stageName) {
   const withTree = stages.map((s, i) => ({ s, i })).filter(({ s }) => s.tree);
   // The tree shown first is the one of the current stage, else the last one before it.
   const treeAt = withTree.reduce((best, t, k) => (t.i <= at ? k : best), 0);
+  // The nearest stage with a tree, going back from what each one is compared with.
+  const baseId = (i) => {
+    if (bases.length !== stages.length) return undefined;
+    let b = bases[i];
+    for (let n = 0; n < stages.length && stages[b] && !stages[b].tree; n++) b = bases[b];
+    return stages[b]?.tree && b !== i ? b + 1 : null;
+  };
   const treeSpecs = withTree.map(({ s, i }, k) => ({
     id: i + 1,
+    baseId: baseId(i),
     title: s.title || stageName(i + 1),
     active: k === treeAt,
     treeVersion: s.tree.version || '',
@@ -78,4 +95,4 @@ function toBuildData(build, current, stageName) {
   };
 }
 
-Object.assign(exports, { pobPathAllowed, ownedBy, refreshFromXml, fromProfile, toBuildData });
+Object.assign(exports, { pobPathAllowed, ownedBy, refreshFromXml, fromProfile, inShownOrder, toBuildData });

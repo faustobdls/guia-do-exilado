@@ -120,6 +120,16 @@ test('the item itself lacks Strength: one warning, not also "other items" (Exile
   assert.deepEqual(r.warnings.map((w) => w.code), ['EQUIP_REQUIREMENT_NOT_MET']);
 });
 
+test('a requirement the equipped item already misses by as much is not blamed on the new item', () => {
+  const swap = (equipped, item, over = {}) => judgeSlot({ buildInfo: BUILD, baselineRaw: base({ Dex: 82, ReqDex: 86, CharacterLevel: 80 }), candidateRaw: base({ Dex: 82, ReqDex: 86, CharacterLevel: 80, ...over }), item, equipped });
+  assert.deepEqual(swap({ req_dex: 86 }, { req_dex: 86 }).warnings, []);
+  assert.deepEqual(swap({ req_dex: 90 }, { req_dex: 86 }).warnings, []);
+  assert.deepEqual(swap({ level_req: 85 }, { level_req: 85 }).warnings, []);
+  assert.equal(swap({ req_dex: 86 }, { req_dex: 95 }).warnings[0].code, 'EQUIP_REQUIREMENT_NOT_MET');
+  assert.equal(swap({ req_dex: 86 }, { req_dex: 86 }, { Dex: 70 }).warnings[0].code, 'EQUIP_REQUIREMENT_NOT_MET');
+  assert.equal(swap({}, { req_dex: 86 }).warnings[0].code, 'EQUIP_REQUIREMENT_NOT_MET');
+});
+
 test('another equipped item loses its Strength: the "other items" warning stays', () => {
   const r = judgeSlot({ buildInfo: BUILD, baselineRaw: base({ Str: 100, StrReq: 90 }), candidateRaw: base({ Str: 80, StrReq: 90 }), item: {} });
   assert.deepEqual(r.warnings.map((w) => w.code), ['ATTRIBUTE_REQUIREMENT_LOST']);
@@ -160,6 +170,7 @@ test('damage metric: a minion army with several skills in Full DPS uses the tota
   assert.equal(resolvePrimaryMetric(army(['a', 'b']), metrics).field, 'FullDPS');
   assert.equal(resolvePrimaryMetric(army(['a']), metrics).field, 'Minion.CombinedDPS');
   assert.equal(resolvePrimaryMetric(army(['a', 'b']), { ...metrics, FullDPS: 0 }).field, 'Minion.CombinedDPS');
+  assert.equal(resolvePrimaryMetric(army(['a']), { ...metrics, 'Minion.CombinedDPS': 0 }).field, 'FullDPS', 'a minion that deals nothing');
 });
 
 // Viper Strike (per-use, showAverage): the scored hit barely moves while the poison drops 11% (real PoB2 numbers).

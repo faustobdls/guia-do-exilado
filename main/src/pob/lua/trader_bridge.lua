@@ -54,6 +54,27 @@ local IGNORED_PSEUDO = {
 
 local _queryModsCache = nil
 
+-- Stats only a Bloodmarked mod gives (Mageblood's "Legacy of Granite"). The trade site keeps them under "fractured." ids,
+-- so an "explicit." filter finds nothing and only pushes the real belt mods out of the search.
+local function drop_bloodmarked(mods)
+	local sources = type(data) == "table" and data.itemMods or {}
+	local only = {}
+	local function mark(list, value)
+		for _, mod in pairs(type(list) == "table" and list or {}) do
+			for hash in pairs(type(mod.tradeHashes) == "table" and mod.tradeHashes or {}) do only[tostring(hash)] = value end
+		end
+	end
+	mark(sources.Bloodmarked, true)
+	mark(sources.Item, nil)
+	mark(sources.Desecrated, nil)
+	mark(sources.Jewel, nil)
+	for key, entry in pairs(mods or {}) do
+		local id = type(entry) == "table" and entry.tradeMod and tostring(entry.tradeMod.id)
+		local hash = id and id:match("stat_(%d+)")
+		if hash and only[hash] then mods[key] = nil end
+	end
+end
+
 local function get_query_mods()
 	if _queryModsCache then
 		return _queryModsCache
@@ -65,6 +86,7 @@ local function get_query_mods()
 			message = "Data/QueryMods.lua could not be loaded from PoB2 installation: " .. tostring(mod_data),
 		})
 	end
+	drop_bloodmarked(mod_data.Explicit)
 	_queryModsCache = mod_data
 	return _queryModsCache
 end
@@ -358,6 +380,15 @@ end
 
 local function strip_pob_colors(line)
 	return tostring(line or ""):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", "")
+end
+
+-- What decides if the character can wear an item; "current" and "candidate" of the comparison's own checks.
+local WEAR_FIELDS = { "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt", "SpiritUnreserved" }
+
+local function wear_metrics(output)
+	local out = { CharacterLevel = build.characterLevel, QuestSpiritMissing = gde_quest_spirit_missing() }
+	for _, field in ipairs(WEAR_FIELDS) do out[field] = output[field] end
+	return out
 end
 
 local function build_item_summary(item)
@@ -1757,11 +1788,14 @@ function M.evaluate_results(params)
 						trade_weight = raw_entry.weight,
 						stat_value = stat_value,
 						score_percent = score_percent,
+						base_dps = base_dps,
 						dps_delta = dps_delta,
 						dps_pct = dps_pct,
+						base_ehp = base_ehp,
 						ehp_delta = ehp_delta,
 						ehp_pct = ehp_pct,
-						spirit_free = new_output.SpiritUnreserved,
+						requirements = gde_item_requirements(item),
+						metrics = wear_metrics(new_output),
 						stat_details = stat_details,
 						compare_lines = compare_lines,
 						card = build_item_card(item, raw_entry.api_item),
@@ -1781,8 +1815,8 @@ function M.evaluate_results(params)
 			equipped_label = active_item and ((active_item.title or active_item.name or "") .. (active_item.baseName and active_item.baseName ~= "" and (", " .. active_item.baseName) or "")) or "",
 			evaluated_count = #evaluated,
 			filtered_out_count = filtered_out,
-			spirit_free = base_output.SpiritUnreserved,
-			quest_spirit_missing = gde_quest_spirit_missing(),
+			equipped_requirements = gde_item_requirements(active_item),
+			metrics = wear_metrics(base_output),
 			items = evaluated,
 		}
 	end)

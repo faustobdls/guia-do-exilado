@@ -40,7 +40,7 @@ export const HELP_PT: HelpSection[] = [
       { t: 'h', text: 'Abrir o app durante a partida' },
       {
         t: 'p',
-        text: 'Com o jogo em primeiro plano, **segure** [[hk:guideHold]]. O Guia aparece por cima do jogo, sem pausar. Um toque rápido na tecla continua funcionando normalmente no jogo. Se preferir uma tecla para só apertar, escolha uma em **Abrir o Guia**, em **Comece aqui → Todos os atalhos**. Ao clicar de volta no jogo, o Guia some.',
+        text: 'Com o jogo em primeiro plano, **segure** [[hk:guideHold]]. O Guia aparece por cima do jogo, sem pausar. Um toque rápido na tecla continua funcionando normalmente no jogo. Se preferir uma tecla para só apertar, escolha uma em **Abrir o Guia**, em **Comece aqui → Atalhos**. Ao clicar de volta no jogo, o Guia some.',
       },
       { t: 'h', text: 'Fechar e atualizar' },
       {
@@ -120,7 +120,7 @@ export const HELP_PT: HelpSection[] = [
         text: 'Para utilizar uma busca, copie o Regex gerado, abra o vendedor ou o baú no jogo e pressione [[k:Ctrl+F]] seguido de [[k:Ctrl+V]]. O contador de caracteres ajuda a respeitar o limite de 250 caracteres do jogo.',
       },
       { t: 'h', text: 'Vendedor' },
-      { t: 'p', text: 'No alto ficam as categorias (Vendedor, Mapas, Tablets, Relíquias e Bases de itens) e, ao lado, duas telas:' },
+      { t: 'p', text: 'No alto ficam as categorias (Vendedor, Mapas, Tablets, Relics e Bases de itens) e, ao lado, duas telas:' },
       {
         t: 'list',
         items: [
@@ -150,7 +150,7 @@ export const HELP_PT: HelpSection[] = [
       { t: 'demo', demo: 'f6', caption: 'Buscas favoritas para uma campanha de Crossbow.' },
       {
         t: 'tip',
-        text: '**Dica:** você pode personalizar o comportamento do menu rápido em **Configurações → Regex e mapas**, incluindo quais buscas serão exibidas, o fechamento automático do menu e a opção de colar o Regex no jogo.',
+        text: '**Dica:** você pode personalizar o comportamento do menu rápido em **Configurações → Regex e mapas**, incluindo quais buscas serão exibidas, o fechamento automático do menu e a opção de lembrar a última escolha.',
       },
       { t: 'goto', label: 'Abrir a Regex', route: '/regex' },
     ],
@@ -356,7 +356,6 @@ export const HELP_PT: HelpSection[] = [
           '**Equipamentos e outros itens**: atalhos para a Wiki, o PoE2DB e o Craft of Exile. Em equipamentos, o botão **Upgrader** leva o item para lá e procura no trade algo melhor para o mesmo espaço da sua build.',
           '**Waystones**: a avaliação do mapa, explicada na seção Mapas.',
           '**Gemas**: os grupos de gemas da sua build, na etapa do seu nível. Use [[hk:gemSetPrev]] e [[hk:gemSetNext]] para trocar de grupo e clique numa gema para buscá-la no jogo.',
-          '**Emoções (Liquid Ire e as outras)**: a quantidade vai direto para a ferramenta Instill.',
         ],
       },
       { t: 'h', text: 'Outros painéis' },
@@ -397,6 +396,11 @@ export const HELP_PT: HelpSection[] = [
           '**Categorias**: no menu da esquerda ficam Moedas, Fragmentos, Runas, Essências, Gemas, Delírio e outras. A estrela guarda um item nos seus **Favoritos**.',
           '**Destaques**: no topo aparecem os itens em destaque no momento, junto com a escolha da liga.',
           '**Variação**: cada item mostra o valor atual, um gráfico pequeno e quanto o preço mudou nos últimos 7 dias.',
+          '**Cotações**: quanto cada moeda vale agora e quanto foi trocado por hora.',
+          '**Começo de liga**: o que mais subiu e o que mais caiu na primeira semana das últimas ligas.',
+          '**Flip**: o que dá para comprar e vender com ganho nas trocas do jogo.',
+          '**Pelo nome**: procure um único, gema, moeda ou base e veja o preço médio.',
+          '**Gamble**: bases que valem um Orb of Chance.',
           '**Conversor**: converte valores entre moedas, por exemplo quantos Exalted valem um Divine.',
           '**Exalted ou Chaos**: ao lado da liga você escolhe a moeda dos preços baixos. Vale também para o price check e para o valor da etapa na Build do guia.',
         ],
@@ -474,6 +478,33 @@ export const HELP_PT: HelpSection[] = [
     ],
   },
   {
+    id: 'templo',
+    icon: 'diamond',
+    title: 'Vaal Temple (beta)',
+    short: 'Planeje o templo da Atziri antes de gastar suas cartas.',
+    intro: 'Aqui você monta o templo da Atziri com calma, fora do jogo. Ajuda bastante quando você não sabe onde colocar uma sala ou quer planejar o templo inteiro antes de começar. Você não precisa decorar as regras: o app mostra onde cada sala entra e, quando ela não entra, diz o motivo.',
+    blocks: [
+      {
+        t: 'list',
+        items: [
+          '**Montar**: escolha uma sala e clique em um dos espaços acesos. Você pode salvar seus layouts e copiar um código para um amigo abrir o mesmo templo no app dele.',
+          '**Meu templo**: para usar enquanto você joga. Deixe o templo igual ao seu, marque as cartas e os medalhões que saíram e clique em **Ver onde colocar**. O app mostra a ordem e o lugar de cada carta.',
+          '**Layouts prontos**: três templos já montados, um para chegar na Atziri, um para farmar o templo inteiro e um com muitas Smithies. Todos abrem passo a passo.',
+          '**Salas e regras**: o que cada sala dá em cada tier e com quais ela combina.',
+        ],
+      },
+      {
+        t: 'p',
+        text: '**Exemplo:** saíram um Path, uma Garrison e uma Smithy. Marque as três em Meu templo, clique em **Ver onde colocar** e coloque no jogo na ordem que aparecer.',
+      },
+      {
+        t: 'tip',
+        text: '**Dica:** algumas salas somem depois da corrida. Clique nelas no app antes de ir para a próxima rodada, e o seu templo continua igual ao do jogo.',
+      },
+      { t: 'goto', label: 'Abrir o Vaal Temple', route: '/templo' },
+    ],
+  },
+  {
     id: 'ferramentas',
     icon: 'sliders',
     title: 'Ferramentas',
@@ -494,7 +525,7 @@ export const HELP_PT: HelpSection[] = [
       { t: 'h', text: 'Instill' },
       {
         t: 'p',
-        text: 'Mostra quais passivas você consegue fazer com as suas emoções. Digite quantas você tem ou passe o mouse numa pilha no jogo e aperte [[hk:omnikey]]. Em **Todas** você vê também o que falta para as outras. **Buscar no jogo** acha a passiva para você.',
+        text: 'Procure uma passiva pelo nome ou pelo efeito e veja as três emoções que ela pede. A ordem importa: siga os números 1, 2 e 3. **Buscar no jogo** acha a passiva para você.',
       },
       { t: 'h', text: 'Alarmes e Notas' },
       {

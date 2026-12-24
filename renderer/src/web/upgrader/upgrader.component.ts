@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -14,19 +15,20 @@ import { GearDollComponent } from './gear-doll.component';
 import { GearPanelComponent } from './gear-panel.component';
 import { PobHelpComponent } from './pob-help.component';
 import { PobStatusComponent } from './pob-status.component';
+import { PobUpgradeStore, UPGRADER_TABS, type UpgraderTab } from './pob-upgrade.store';
 import { SearchTabComponent } from './search-tab.component';
+import { SkillChoiceComponent } from './skill-choice.component';
 import { UpgradeSearchService } from './upgrade-search.service';
 import { UpgraderGearService } from './upgrader-gear.service';
 import { UpgraderSourceComponent } from './upgrader-source.component';
 import { UpgraderHeroComponent } from './upgrader-hero.component';
 import { UpgraderSheetComponent } from './upgrader-sheet.component';
-
-type Tab = 'gear' | 'upgrade' | 'compare';
-const TABS: readonly Tab[] = ['gear', 'upgrade', 'compare'];
+import { UpgraderSkillService } from './upgrader-skill.service';
 
 @Component({
   selector: 'app-upgrader',
   imports: [
+    NgTemplateOutlet,
     BusyDirective,
     TPipe,
     IconComponent,
@@ -39,6 +41,7 @@ const TABS: readonly Tab[] = ['gear', 'upgrade', 'compare'];
     PobHelpComponent,
     PobStatusComponent,
     SearchTabComponent,
+    SkillChoiceComponent,
     UpgraderHeroComponent,
     UpgraderSheetComponent,
     UpgraderSourceComponent,
@@ -51,11 +54,12 @@ export class UpgraderComponent implements OnInit {
   protected readonly pob = inject(PobService);
   protected readonly gear = inject(UpgraderGearService);
   protected readonly search = inject(UpgradeSearchService);
+  protected readonly skill = inject(UpgraderSkillService);
   private readonly trade = inject(WaystoneTradeService);
   private readonly compare = viewChild(CompareTabComponent);
 
-  protected readonly tabs = TABS;
-  protected readonly tab = signal<Tab>('gear');
+  protected readonly tabs = UPGRADER_TABS;
+  protected readonly tab = inject(PobUpgradeStore).tab;
   protected readonly popup = signal<'update' | 'help' | null>(null);
   protected readonly context = computed(() => this.pob.activeProfile()?.context ?? 'MAP');
 
@@ -64,7 +68,7 @@ export class UpgraderComponent implements OnInit {
       .queryParamMap.pipe(takeUntilDestroyed())
       .subscribe((p) => {
         const sub = p.get('sub');
-        if (TABS.includes(sub as Tab)) this.tab.set(sub as Tab);
+        if (UPGRADER_TABS.includes(sub as UpgraderTab)) this.tab.set(sub as UpgraderTab);
         if (sub === 'help') this.popup.set('help');
       });
     effect(() => {
@@ -97,7 +101,7 @@ export class UpgraderComponent implements OnInit {
     if (this.pob.activeProfile() && !this.pob.loadedBuild()) await this.pob.loadActiveProfile();
   }
 
-  protected show(tab: Tab): void {
+  protected show(tab: UpgraderTab): void {
     this.tab.set(tab);
     // The slots failed to load before: opening a tab tries again.
     if (!this.search.meta() && !this.search.loadingMeta()) this.search.syncMeta();

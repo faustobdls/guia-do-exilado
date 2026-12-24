@@ -9,7 +9,7 @@ registerHooks({
   resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
-const { importCandidates, importItem } = await import('../renderer/src/web/craft/craft-import.ts');
+const { canSimulate, importCandidates, importItem } = await import('../renderer/src/web/craft/craft-import.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
 const dataDir = path.join(root, 'renderer/public/data/craft');
@@ -63,4 +63,23 @@ console.log('ok (item copiado no simulador)', dagger.r.missed, bow.r.missed);
   const wideItem = importItem({ itemClass: 'Rings', rarity: 'Rare', name: 'x', base: wide.name, itemLevel: 82, mods: rows.map(line), properties: [] }, ring);
   assert.ok(wideItem.item.mods.length > 3, `${wide.name}: ${wideItem.item.mods.length} prefixos`);
   console.log('ok (limites do jogo na importação)');
+}
+{
+  const can = (itemClass, base, rarity = 'Rare') => canSimulate({ itemClass, base, rarity }, index.classes);
+  assert.deepEqual(['Tablet', 'Waystones', 'Relics', 'Life Flasks', 'Charms'].map((c) => can(c, 'x')), [false, false, false, false, false]);
+  assert.deepEqual([can('Rings', 'Ruby Ring'), can('Jewels', 'Ruby'), can('Rings', 'Ruby Ring', 'Unique')], [true, true, false]);
+  console.log('ok (quem abre no simulador)');
+}
+{
+  // "Desecrated Prefix" is a modifier the player has not revealed yet: it takes a place on the item.
+  const tiara = fs.readFileSync(path.join(root, 'scripts/fixtures/items/tiara-unrevealed-prefix.txt'), 'utf8');
+  const suffix = tiara.replace(/\{ Crafted Suffix[^\n]*\n[^\n]*\n/, '').replace('{ Prefix Modifier "Veiled" }', '{ Suffix Modifier "Veiled" }').replace('Desecrated Prefix', 'Desecrated Suffix');
+  for (const [text, gen, total] of [[tiara, 1, 6], [suffix, 2, 5]]) {
+    const p = parseItem(text);
+    const data = JSON.parse(fs.readFileSync(path.join(dataDir, 'Helmets_int.json'), 'utf8'));
+    const r = importItem(p, data);
+    assert.deepEqual(r.item.mods.filter((m) => m.unrevealed).map((m) => [m.row.gen, m.src]), [[gen, 'desecrated']]);
+    assert.deepEqual([r.item.mods.length, r.missed], [total, 0]);
+  }
+  console.log('ok (modificador profanado ainda escondido)');
 }

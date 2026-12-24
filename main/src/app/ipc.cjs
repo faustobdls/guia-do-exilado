@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const { app, ipcMain, clipboard, shell } = require('electron');
 const fs = require('node:fs');
 const shared = require('./shared.cjs');
@@ -49,8 +50,6 @@ const tradeRequestsIpc = require('../trade/trade-requests-ipc.cjs');
 // --- slot: whiteboard ---
 const { keepToolbarFields } = require('../whiteboard/whiteboard-data.cjs');
 
-// --- slot: anoints ---
-const anointsIpc = require('../anoints/anoints-ipc.cjs');
 const tradeAuth = require('../trade/trade-auth.cjs');
 
 // The page waits for its first save: a part that fails must not refuse it and leave the window blank.
@@ -62,16 +61,26 @@ function guarded(part, run) {
   }
 }
 
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
 function exportsDir() {
   return path.join(app.getPath('documents'), 'Guia do Exilado');
 }
 
+// Sections this window did not change keep what another window saved meanwhile.
+function keepOthersChanges(raw, base, current) {
+  if (!isObj(raw) || !isObj(base) || !isObj(current)) return raw;
+  const kept = Object.entries(current).filter(([k, v]) => isDeepStrictEqual(raw[k], base[k]) && !isDeepStrictEqual(raw[k], v));
+  return kept.length ? { ...raw, ...Object.fromEntries(kept) } : raw;
+}
+
 function registerAppIpc() {
   ipcMain.handle('config:get', () => shared.config);
-  ipcMain.handle('config:set', (e, raw) => {
+  ipcMain.handle('config:set', (e, raw, base) => {
     const prev = shared.config;
+    const merged = keepOthersChanges(raw, base, prev);
     // Fields the main process acts on (log file, OBS key, PoB folder) are checked before saving.
-    const next = sanitizeConfig(raw, prev);
+    const next = sanitizeConfig(merged, prev);
     if (!next) return false;
     // The HUD position is saved by the main process on drag end; the UI's copy must not restore the old one.
     if (prev?.hud?.pos && next.hud && typeof next.hud === 'object') {
@@ -104,18 +113,14 @@ function registerAppIpc() {
     // --- slot: whiteboard ---
     if (next.whiteboard && typeof next.whiteboard === 'object') next.whiteboard = keepToolbarFields(next.whiteboard, prev?.whiteboard);
 
-    // --- slot: anoints ---
-    // A save built just before the omnikey count arrived keeps the new count.
-    if (next.anoints && typeof next.anoints === 'object' && anointsIpc.staleStock(next.anoints.stock)) {
-      next.anoints = { ...next.anoints, stock: prev?.anoints?.stock ?? {} };
-    }
-
+    const oldHud = hudSize();
     shared.config = next;
     shared.configStore.write(shared.config);
     if (prev?.ui?.lang !== shared.config?.ui?.lang) trayMenu.applyLang();
     if (prev?.log?.file !== shared.config?.log?.file || prev?.log?.character !== shared.config?.log?.character) void logSession.startWatcher();
     const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes', 'follow', 'whiteboard'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);
-    if (switched || JSON.stringify(prev?.hotkeys) !== JSON.stringify(shared.config?.hotkeys) || prev?.itemInfo?.omnikey !== shared.config?.itemInfo?.omnikey) guarded('atalhos', () => hotkeys.registerHotkeys());
+    const scanSwitched = ['enabled', 'remnant'].some((k) => prev?.rewardsScan?.[k] !== shared.config?.rewardsScan?.[k]);
+    if (switched || scanSwitched || JSON.stringify(prev?.hotkeys) !== JSON.stringify(shared.config?.hotkeys) || prev?.itemInfo?.omnikey !== shared.config?.itemInfo?.omnikey) guarded('atalhos', () => hotkeys.registerHotkeys());
     guarded('área de transferência', () => clipboardWatch.startClipboardWatch());
     const layoutChanged = (prev?.hud?.layout || 'panel') !== (shared.config?.hud?.layout || 'panel');
     if (layoutChanged || prev?.hud?.scale !== shared.config?.hud?.scale || JSON.stringify(prev?.hud?.sizes) !== JSON.stringify(shared.config?.hud?.sizes)) {
@@ -146,12 +151,12 @@ function registerAppIpc() {
       // --- slot: treq ---
       requestsWindow.resizeRequestsWindow();
 
-      if (shared.hudWin) {
+      const size = hudSize();
+      if (shared.hudWin && (layoutChanged || size.width !== oldHud.width || size.height !== oldHud.height)) {
         const b = shared.hudWin.getBounds();
-        const size = hudSize();
-        // Keep the HUD centered on a layout change and inside the screen.
-        const x = hudWindow.clampHudX(layoutChanged ? b.x + Math.round((b.width - size.width) / 2) : b.x, size.width, b);
-        shared.hudWin.setBounds({ x, y: b.y + b.height - size.height, ...size });
+        // Keep the HUD centered on a layout change and inside the screen. The size asked before, since scaled screens give 1 px more.
+        const x = hudWindow.clampHudX(layoutChanged ? b.x + Math.round((oldHud.width - size.width) / 2) : b.x, size.width, b);
+        shared.hudWin.setBounds({ x, y: b.y + oldHud.height - size.height, ...size });
         hudWindow.saveHudPosition();
       }
     }
@@ -168,7 +173,7 @@ function registerAppIpc() {
     hudWindow.applyHudLock();
     shared.lastEnvKey = '';
     gameFocus.pollEnv();
-    overlays.broadcastConfig(e.sender);
+    overlays.broadcastConfig(merged === raw ? e.sender : undefined);
     return true;
   });
   ipcMain.handle('state:get', () => shared.stateStore.read());

@@ -3,7 +3,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { ConfigService } from './config.service';
 import { GAME_TERMS } from './game-terms';
 import { MIN_TEXT_NAME, itemIconPath } from './item-icons';
-import { swapGameTerms } from './game-text';
+import { inBothLanguages, namePairs, sentenceAreas, swapGameTerms, textToPt } from './game-text';
+import { bonusToPt } from './game-bonus-text';
 import type { AreaInfo, FlatStep, GuideFile, QuestVerb } from './models';
 import type { MapModDef } from '../../parser/map-parser';
 
@@ -58,9 +59,9 @@ export class DataService {
     return list.map((b) => ({
       ...b,
       written: [b.title, b.how, ...(b.options ?? []), b.warn].filter(Boolean).join(' '),
-      title: this.localize(b.title),
+      title: this.bonusText(b.title),
       how: this.localize(b.how),
-      options: b.options?.map((o) => this.localize(o)),
+      options: b.options?.map((o) => this.bonusText(o)),
       warn: b.warn && this.localize(b.warn),
     }));
   });
@@ -184,14 +185,14 @@ export class DataService {
 
   private readonly ptPairs = computed(() => {
     const n = this.namesPt();
-    const pairs: [string, string][] = [];
-    for (const dict of [n.areas, n.monsters, n.items, n.uniques])
-      for (const [en, pt] of Object.entries(dict)) if (en.length > 3 && pt && pt !== en) pairs.push([en, pt]);
-    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return pairs
-      .sort((a, b) => b[0].length - a[0].length)
-      .map(([en, pt]) => ({ en, pt, article: /^(O|A|Os|As) /.test(pt), re: new RegExp('(^|[^\\p{L}])(The )?' + esc(en) + '(?![\\p{L}])', 'gu') }));
+    // One-word bases ("Ring", "Blink") are plain words in a sentence, except the weapons ("Shortbow").
+    const bases = Object.fromEntries(Object.entries(n.bases).filter(([en]) => en.includes(' ') || /(?:bow|sword|mace)$/.test(en)));
+    return namePairs([sentenceAreas(n.areas), n.monsters, n.items, n.uniques, bases]);
   });
+
+  searchable(text: string): string {
+    return inBothLanguages(text, this.ptPairs());
+  }
 
   localize(text: string): string {
     if (!text) return text;
@@ -211,21 +212,17 @@ export class DataService {
     return done;
   }
 
+  private bonusText(text: string): string {
+    return this.localize(this.namesMode() === 'pt' ? bonusToPt(text) : text);
+  }
+
   private localizeCache = new Map<string, string>();
   private localizeNames: unknown = null;
   private localizeSetup = '';
 
   private localizeRaw(text: string, mode: 'en' | 'pt'): string {
-    let out = text;
-    if (mode === 'pt') {
-      const english = this.cfg.config().ui?.lang === 'en';
-      for (const { en, pt, article, re } of this.ptPairs()) {
-        if (!out.includes(en)) continue;
-        // An English "The" goes away when the Portuguese name brings its own article, or in Portuguese text.
-        out = out.replace(re, (_m, pre: string, the?: string) => pre + (english && !article ? (the ?? '') : '') + pt);
-      }
-    }
-    return swapGameTerms(out, mode);
+    if (mode === 'en') return swapGameTerms(text, mode);
+    return textToPt(text, this.ptPairs(), this.cfg.config().ui?.lang === 'en' ? 'en' : 'pt-BR');
   }
 
   // 8 = endgame. Acts not in the data yet come from the id (g5_, g6_); old interludes (p1_..p3_) are not campaign.

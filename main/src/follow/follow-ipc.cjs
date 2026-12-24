@@ -137,6 +137,20 @@ function adoptProfiles() {
   if (added) dlog('seguir build: builds do Upgrader na biblioteca', { quantas: added });
 }
 
+const pobFileName = (id) => `follow-${id}.xml`;
+
+const MAX_EDITED = 3;
+
+// What the player changed in PoB2 stays beside the new file: the last few versions.
+function keepEdited(id, xmlPath) {
+  const pob = store.loadBuild(id)?.pob;
+  if (!pob || !fs.existsSync(xmlPath) || (!pob.edited && fs.statSync(xmlPath).mtimeMs === pob.mtimeMs)) return;
+  const prefix = `follow-${id}.old-`;
+  fs.copyFileSync(xmlPath, path.join(pobDir, `${prefix}${Date.now()}.xml`));
+  const kept = fs.readdirSync(pobDir).filter((f) => f.startsWith(prefix)).sort();
+  for (const f of kept.slice(0, -MAX_EDITED)) fs.unlinkSync(path.join(pobDir, f));
+}
+
 // The imported PoB goes to the app's builds folder; the page then lists it in the saved builds (profile id = build id).
 function withPobFile(build) {
   const xml = pobXmlOf(build);
@@ -144,7 +158,8 @@ function withPobFile(build) {
   if (!xml || !pobDir || Buffer.byteLength(xml, 'utf8') > MAX_POB_BYTES) return build;
   try {
     fs.mkdirSync(pobDir, { recursive: true });
-    const xmlPath = path.join(pobDir, `follow-${build.id}.xml`);
+    const xmlPath = path.join(pobDir, pobFileName(build.id));
+    keepEdited(build.id, xmlPath);
     fs.writeFileSync(xmlPath, xml, 'utf8');
     return { ...build, pob: { profileId: build.id, xmlPath, mtimeMs: fs.statSync(xmlPath).mtimeMs } };
   } catch (err) {
@@ -175,7 +190,24 @@ function sameAsSaved(build, owner = character(), target = null) {
     url && !classifyInput(url).error
       ? store.loadAll().find((b) => b.source.url === url && b.source.kind === build.source.kind && library.sameName(b.character, owner))
       : null;
-  return known ? keepPlayerChanges(build, known) : withPobXml({ ...build, character: owner }, pobXmlOf(build));
+  if (known) return keepPlayerChanges(build, known);
+  const mine = withPobXml({ ...build, character: owner }, pobXmlOf(build));
+  return url && !classifyInput(url).error ? asLinkedProfile(mine) : mine;
+}
+
+// An Upgrader build with this link that has no place in the library (full, for example): following it again reuses it.
+function asLinkedProfile(build) {
+  const inLibrary = new Set(store.loadAll().map((b) => b.pob?.profileId));
+  const linked = (p) =>
+    p?.sourceRef === build.source.url && p.id !== CHARACTER_PROFILE_ID && !inLibrary.has(p.id) && path.basename(String(p.xmlPath)) === pobFileName(p.id);
+  const profile = pobProfiles().filter(linked).at(-1);
+  if (!profile) return build;
+  // Its record is only busy, or its file is not what the site gives (maybe edited in PoB2): a new entry, nothing is written over.
+  if (store.loadBuild(profile.id, { busy: true }) === undefined) return build;
+  if (fs.existsSync(profile.xmlPath) && readPob(profile.xmlPath)?.xml !== pobXmlOf(build)) return build;
+  // Its name there is cut at 50.
+  const name = profile.name && profile.name !== build.name.slice(0, MAX_PROFILE_NAME) ? profile.name : build.name;
+  return withPobXml({ ...build, id: profile.id, name }, pobXmlOf(build));
 }
 
 function keepPlayerChanges(build, known) {
@@ -348,9 +380,9 @@ function followBuildData() {
   if (!build) {
     return { ok: false, code: 'NO_BUILD', error: tr('Você ainda não escolheu a sua build. Escolha uma na aba Build do guia.', 'You have not picked your build yet. Pick one in the Guide build tab.') };
   }
-  const current = require('../windowing/follow-window.cjs').publishedStage();
+  const { publishedBuild, publishedStage, publishedBases } = require('../windowing/follow-window.cjs');
   const name = (n) => tr(`Etapa ${n}`, `Stage ${n}`);
-  const data = followPob.toBuildData(build, current, name);
+  const data = followPob.toBuildData(followPob.inShownOrder(build, publishedBuild()), publishedStage(), name, publishedBases());
   return { ok: true, data: { ...data, treeSpecs: data.treeSpecs.map((t) => withTreeClass(t, build)) } };
 }
 

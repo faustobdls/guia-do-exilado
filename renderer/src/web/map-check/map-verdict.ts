@@ -4,14 +4,9 @@ import { type MapInfo, type MapModDef, type MapModHit, parseMap } from '../../pa
 import { MAP_PROP_MODS } from './map-mods-pt';
 import { MAP_PROPS, type MapLang, type MapSearch, atLeastNum, buildMapSearch, effectiveMin } from './map-regex';
 
-// 0 = none, 1 = caution (rating 2), 2 = dangerous (3), 3 = avoid (4); rating 1 (easy) counts as none.
-export function skullsOf(rank: number): number {
-  return rank >= 2 ? Math.min(3, rank - 1) : 0;
-}
-
 export type MapMark = '' | 'want' | 'avoid';
 
-// What a new mark stores: the top level of the scale the Waystone card still shows.
+// Ratings 2 to 4 of older versions all mean "avoid"; a new mark stores the top one.
 export const AVOID_RANK = 4;
 export const WANT_STARS = 3;
 
@@ -30,7 +25,8 @@ export interface MapProfile {
   label(id: string): string;
 }
 
-export type MapVerdictKind = 'good' | 'low' | 'mid' | 'high' | 'miss';
+// unid: its mods cannot be read yet; hid: the only danger is behind the eye.
+export type MapVerdictKind = 'good' | 'low' | 'mid' | 'high' | 'miss' | 'unid' | 'hid';
 
 export interface MissingWant {
   id: string;
@@ -45,6 +41,8 @@ export interface MapVerdict {
   wanted: MapModHit[];
   rest: MapModHit[];
   missing: MissingWant[];
+  // Mods to avoid that the eye keeps off the card.
+  hiddenAvoid: number;
   kind: MapVerdictKind;
 }
 
@@ -54,8 +52,10 @@ export interface StatTile {
   ok?: boolean;
 }
 
-// Rating 1 = easy, no skull.
+// Rating 1 = easy, no danger.
 const DANGER_RANK = 2;
+// Risk by how many mods to avoid the waystone has; more than three stay at the last one.
+const RISK_BY_COUNT: MapVerdictKind[] = ['low', 'mid', 'high'];
 const UNKNOWN_ID = '000';
 const MAX_TILES = 4;
 const LEGACY_PROPS = new Set(MAP_PROP_MODS.filter((p) => p.legacy).map((p) => p.key));
@@ -138,9 +138,11 @@ export function mapVerdict(mp: MapInfo, p: MapProfile, o: MapSearchPrefs, search
   key.sort((a, b) => b.rank - a.rank);
   const wanted = mp.mods.filter((m) => (m.interest ?? 0) > 0 && m.rank < DANGER_RANK).sort((x, y) => (y.interest ?? 0) - (x.interest ?? 0));
   const rest = mp.mods.filter((m) => m.rank > 0 && m.rank < DANGER_RANK && !(m.interest ?? 0));
-  const missing = missingWants(mp, p, o, search.wantUsed);
-  const danger: MapVerdictKind = mp.danger >= 4 ? 'high' : mp.danger === 3 ? 'mid' : mp.danger === 2 ? 'low' : 'good';
-  return { key, wanted, rest, missing, kind: danger === 'good' && missing.length ? 'miss' : danger };
+  const missing = mp.unidentified ? [] : missingWants(mp, p, o, search.wantUsed);
+  const found = mp.unknown.length ? [...mp.ids, UNKNOWN_ID] : mp.ids;
+  const hiddenAvoid = found.filter((id) => p.hidden(id) && p.rank(id) >= DANGER_RANK).length;
+  const calm: MapVerdictKind = mp.unidentified ? 'unid' : hiddenAvoid ? 'hid' : missing.length ? 'miss' : 'good';
+  return { key, wanted, rest, missing, hiddenAvoid, kind: key.length ? RISK_BY_COUNT[Math.min(key.length, RISK_BY_COUNT.length) - 1] : calm };
 }
 
 const TILES: { key: string; props: string[]; term: string }[] = [
