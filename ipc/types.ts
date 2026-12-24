@@ -1221,7 +1221,7 @@ export interface ExiladoRunesApi {
   blur(): void;
 }
 
-// --- slot: rewards --- (Remnant prices over the game, #/rewards; Ritual / Well of Souls only with experimental.json)
+// --- slot: rewards --- (Ritual / Well of Souls / Remnant reading, #/rewards)
 // Box in pixels of the captured game picture (imgW x imgH).
 export interface RewardsScanLine {
   t: string;
@@ -1267,8 +1267,6 @@ export interface RewardsScanPayload {
 }
 export type RewardsScanStep = 'read' | 'items' | 'tiers';
 export interface ExiladoRewardsScanApi {
-  // True only when experimental.json turns the Ritual and Well of Souls reading on.
-  available(): Promise<boolean>;
   onShow(cb: (payload: RewardsScanPayload) => void): Unsub;
   // The last payload is on screen.
   painted(): void;

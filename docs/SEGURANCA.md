@@ -19,10 +19,11 @@ de terceiros: cada tecla ou clique seu faz no máximo uma ação no jogo, e nada
   o app guarda o que já estava copiado antes do Ctrl+C e põe de volta logo depois, sem olhar nem enviar nada.
 - **Qual janela está na frente**: para os atalhos só funcionarem com o PoE2 em foco.
 - **A posição e os cliques do mouse**: só com a árvore de passivas aberta (Alt+T), para o desenho acompanhar quando você
-  arrasta a árvore do jogo, e com o F7 segurado, para os preços seguirem a aba do baú que você clicou. Nada da tela é lido.
-- **A lista de combinações de runas** (só se você ligar em Configurações, desligado por padrão): cada aperto da tecla tira uma
+  arrasta a árvore do jogo, e com o F7 segurado, para os preços seguirem a aba do baú que você clicou.
+- **O painel de recompensas** (Ritual, Well of Souls e a lista de combinações de runas; só se você ligar em Configurações,
+  desligado por padrão): cada aperto da tecla tira uma
   foto do jogo, o leitor de texto do Windows lê os nomes no seu PC, e a foto é apagada. Nada é clicado, e nenhuma leitura se repete
-  sozinha. No segundo aperto, os nomes das gemas são buscados no site de trade.
+  sozinha. Na lista de runas, no segundo aperto, os nomes das gemas são buscados no site de trade.
 - **Seu filtro de itens**: o filtro que o jogo baixou, para a aba Filtro.
 
 ## O que o app envia ao jogo
@@ -77,10 +78,11 @@ each key press or click of yours does at most one action in the game, and nothin
   what was already copied before the Ctrl+C and puts it back right after, without looking at it or sending it anywhere.
 - **Which window is in front**: so the hotkeys only work with PoE2 focused.
 - **The mouse position and clicks**: only with the passive tree open (Alt+T), so the drawing follows when you drag the
-  game's tree, and while F7 is held, so the prices follow the stash tab you clicked. Nothing on the screen is read.
-- **The rune combinations list** (only if you turn it on in Settings, off by default): each key press takes one picture
+  game's tree, and while F7 is held, so the prices follow the stash tab you clicked.
+- **The rewards panel** (Ritual, Well of Souls and the rune combinations list; only if you turn it on in Settings, off by
+  default): each key press takes one picture
   of the game, Windows' own text reader reads the names on your PC, and the picture is deleted. Nothing is clicked, and no
-  reading repeats on its own. On the second press, the gem names are searched on the trade site.
+  reading repeats on its own. On the runes list, on the second press, the gem names are searched on the trade site.
 - **Your item filter**: the filter the game downloaded, for the Filter tab.
 
 ## What the app sends to the game
