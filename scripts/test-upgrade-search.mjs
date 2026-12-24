@@ -175,6 +175,20 @@ await test('ligas: endereço antigo bloqueado usa os nomes do poe.ninja', async 
   assert.equal(r.suggested, 'Dawn');
 });
 
+await test('ligas: lista vazia do site usa os nomes do poe.ninja, não Standard', async () => {
+  const make = (ninja) => {
+    const c = Object.create(TradeClient.prototype);
+    Object.assign(c, { log: () => {}, leagueList: null, leagueGuess: null, failures: new Map(), calls: [] });
+    c.http = async (url) => (url.includes('poe.ninja') ? { economyLeagues: ninja } : { result: [] });
+    return c;
+  };
+  const r = await make([{ name: 'Dawn', indexed: true, hardcore: false }, { name: 'Standard', indexed: false }]).leagues();
+  assert.deepEqual(r.list.map((l) => l.id), ['Dawn', 'Standard']);
+  assert.equal(r.suggested, 'Dawn');
+  // Nobody knows the leagues: an error, never a silent Standard.
+  await assert.rejects(() => make([]).leagues());
+});
+
 await test('ligas: só no endereço antigo e sem login (o site novo responde 401 até logado)', async () => {
   const c = Object.create(TradeClient.prototype);
   Object.assign(c, { log: () => {}, leagueList: null, leagueGuess: null, failures: new Map(), calls: [] });

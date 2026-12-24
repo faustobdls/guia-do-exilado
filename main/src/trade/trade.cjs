@@ -306,8 +306,11 @@ class TradeClient {
   }
 
   // The new site answers 401 for leagues even signed in (18/12/2026), which would drop the login; the old address still answers.
-  tradeLeagues(force) {
-    return this.http(`${site.LEGACY_SITE}/api/trade2/data/leagues`, { fresh: force, forceAnonymous: true });
+  // Since 23/12/2026 it may answer 200 with no league at all: that counts as a failure, or every search would go to Standard.
+  async tradeLeagues(force) {
+    const j = await this.http(`${site.LEGACY_SITE}/api/trade2/data/leagues`, { fresh: force, forceAnonymous: true });
+    if (!j?.result?.length) throw new TradeError(tr('O site de trade não informou as ligas.', 'The trade site did not list the leagues.'));
+    return j;
   }
 
   async warmUp(league, pt = false) {
