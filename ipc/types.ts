@@ -734,6 +734,8 @@ export interface ExiladoPriceApi {
   data(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   statsPt(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   openCheck(): void;
+  // Before a "try again": a failed load is otherwise repeated from memory for a few minutes.
+  forgetFailures(): void;
   // `background`: many searches in a row; answers with `retry` before using the part of the limit kept for the price check.
   search(
     league: string,

@@ -10,7 +10,7 @@ const checkWindow = require('./trade-check-window.cjs');
 const site = require('./trade-site.cjs');
 
 const API = site.API;
-const { siteDataLang } = site;
+const { siteDataFull, siteDataLang } = site;
 const NINJA = 'https://poe.ninja';
 const ALLOWED_HOSTS = new Set([site.SITE_HOST, site.LEGACY_HOST, 'poe.ninja']);
 const MAX_WAIT_MS = 1500;
@@ -54,6 +54,7 @@ class TradeError extends Error {
   }
 }
 
+const siteDown = (extra = {}) => new TradeError(tr('O site de trade parece estar fora do ar ou em manutenção. Tente de novo em alguns minutos.', 'The trade site seems to be down or under maintenance. Try again in a few minutes.'), extra);
 const cancelled = () => new TradeError(tr('Leitura cancelada.', 'Reading cancelled.'), { code: 'cancelled' });
 
 // A wait that ends early when the reading is cancelled.
@@ -311,6 +312,7 @@ class TradeClient {
       // Signed out, a check page can be passed by the player in the check window.
       if (blocked && !signed && ggg)
         throw new TradeError(tr('O site de trade pediu uma verificação. Abra a verificação, passe por ela e tente de novo.', 'The trade site asked for a check. Open the check, pass it and try again.'), { status: 403, blocked, code: 'blocked' });
+      if (ggg && res.status >= 500 && !json?.error?.message) throw siteDown({ status: res.status });
       const msg = json?.error?.message || (res.status === 403 ? tr('O site de trade recusou o acesso (403).', 'The trade site refused access (403).') : tr(`Resposta inesperada do site (${res.status}).`, `Unexpected response from the site (${res.status}).`));
       throw new TradeError(msg, { status: res.status, authExpired, blocked });
     }
@@ -324,7 +326,7 @@ class TradeClient {
     if (guess && !force && Date.now() - guess.at < FAIL_TTL_MS) return guess.value;
     const failure = !force && this.recentFailure('leagues');
     if (failure) throw failure;
-    const tradeList = this.tradeLeagues(force).catch((err) => ({ err }));
+    const tradeList = this.tradeLeagues().catch((err) => ({ err }));
     const [j, st] = await Promise.all([tradeList, this.http(`${NINJA}/poe2/api/data/index-state`, { fresh: force }).catch((err) => { this.log('liga: index-state falhou, liga adivinhada', { msg: err.message }); return null; })]);
     const list = j.err ? this.ninjaLeagues(st, j.err) : (j.result || []).map((l) => ({ id: l.id, text: l.text || l.id }));
     let suggested = '';
@@ -336,7 +338,7 @@ class TradeClient {
     }
     if (!suggested) suggested = list.find((l) => !/^(HC |Hardcore|Standard|SSF)/i.test(l.id))?.id || list[0]?.id || 'Standard';
     const result = { list, suggested };
-    if (list.length && st) {
+    if (list.length && st && !j.err) {
       this.leagueList = result;
       this.leagueGuess = null;
     } else if (list.length) {
@@ -354,10 +356,10 @@ class TradeClient {
   }
 
   // The new site answers 401 for leagues even signed in (18/12/2026), which would drop the login; the old address still answers.
-  // Since 23/12/2026 it may answer 200 with no league at all: that counts as a failure, or every search would go to Standard.
-  async tradeLeagues(force) {
-    const j = await this.http(`${site.LEGACY_SITE}/api/trade2/data/leagues`, { fresh: force, forceAnonymous: true });
-    if (!j?.result?.length) throw new TradeError(tr('O site de trade não informou as ligas.', 'The trade site did not list the leagues.'));
+  // In an outage it answers 200 with an empty list and a 4 h cache.
+  async tradeLeagues() {
+    const j = await this.http(`${site.LEGACY_SITE}/api/trade2/data/leagues`, { noStore: true, forceAnonymous: true });
+    if (!Array.isArray(j.result) || !j.result.length) throw siteDown();
     return j;
   }
 
@@ -398,7 +400,7 @@ class TradeClient {
     try {
       const st = fs.statSync(file);
       const disk = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (Date.now() - st.mtimeMs < DATA_TTL_MS && siteDataLang(disk, lang) && paired(disk)) return this.remember(key, disk);
+      if (Date.now() - st.mtimeMs < DATA_TTL_MS && siteDataFull(disk) && siteDataLang(disk, lang) && paired(disk)) return this.remember(key, disk);
     } catch {
       /* no disk cache */
     }
@@ -408,6 +410,7 @@ class TradeClient {
         // English and Portuguese share the URL and the site does not vary its cache by language: a cached copy would mix them.
         const [stats, items, stat] = await Promise.all(['stats', 'items', 'static'].map((p) => this.http(`${API}/data/${p}`, { forceAnonymous: true, noStore: true, headers })));
         const data = { stats: stats.result, items: items.result, static: stat.result, ...(stamp ? { at: Date.now() } : {}), ...(pairAt !== undefined ? { enAt: pairAt } : {}) };
+        if (!siteDataFull(data)) throw siteDown();
         if (!siteDataLang(data, lang)) throw new TradeError(tr('O site de trade mandou as listas no idioma errado. Tente de novo.', 'The trade site sent the lists in the wrong language. Try again.'));
         try {
           fs.mkdirSync(this.dataDir, { recursive: true });
@@ -427,7 +430,7 @@ class TradeClient {
     } catch {
       throw failure;
     }
-    if (!siteDataLang(old, lang)) throw failure;
+    if (!siteDataFull(old) || !siteDataLang(old, lang)) throw failure;
     // Kept only until the failure expires, so the site is asked again then.
     this.cache.set(key, { at: Date.now() - DATA_TTL_MS + FAIL_TTL_MS, value: old });
     return old;

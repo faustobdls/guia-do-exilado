@@ -50,6 +50,9 @@ export class PriceCheckState {
   readonly dirty = signal(false);
   readonly preparing = signal(false);
   readonly problem = signal<string | null>(null);
+  // The problem came from loading the site data, so trying again may solve it.
+  readonly canRetry = signal(false);
+  readonly needsCheck = computed(() => this.data.blocked() || this.itemLang.blocked());
   readonly pinned = signal(false);
   // Goes up each time the search is built again from the item: what was changed on the old one is gone.
   readonly built = signal(0);
@@ -137,22 +140,39 @@ export class PriceCheckState {
   // When a newer check starts, older ones give up after each wait.
   private checkNo = 0;
 
+  private lastText = '';
+
+  retry(): void {
+    bridge.price.forgetFailures();
+    const pinned = this.pinned();
+    void this.start(this.lastText);
+    // Same window as before: the main process still has it pinned.
+    this.pinned.set(pinned);
+  }
+
   async start(text: string): Promise<void> {
     const check = ++this.checkNo;
+    this.lastText = text;
     try {
       await this.startCheck(text, check);
     } catch {
       // An unexpected error must not leave the window stuck on "preparing" with no message.
       if (check !== this.checkNo) return;
       this.preparing.set(false);
-      this.problem.set(this.i18n.t('price.unexpected'));
+      this.loadFailed(this.i18n.t('price.unexpected'));
     }
+  }
+
+  private loadFailed(message: string): void {
+    this.canRetry.set(true);
+    this.problem.set(message);
   }
 
   private async startCheck(text: string, check: number): Promise<void> {
     this.preparing.set(false);
     this.pinned.set(false);
     this.problem.set(null);
+    this.canRetry.set(false);
     this.showHidden.set(false);
     this.collapsed.set(false);
     this.dirty.set(false);
@@ -173,7 +193,7 @@ export class PriceCheckState {
       if (check !== this.checkNo) return;
       this.preparing.set(false);
       if (lerr) {
-        this.problem.set(lerr);
+        this.loadFailed(lerr);
         return;
       }
     }
@@ -191,7 +211,7 @@ export class PriceCheckState {
     if (check !== this.checkNo) return;
     this.preparing.set(false);
     if (err) {
-      this.problem.set(err);
+      this.loadFailed(err);
       return;
     }
     this.tiersOf = tiersOf;
@@ -303,7 +323,7 @@ export class PriceCheckState {
   }
 
   openTrade(): void {
-    const url = this.svc.tradeUrl();
+    const url = this.svc.tradeUrl() || this.svc.siteHome();
     if (url) void bridge.files.openExternal(url);
   }
 
