@@ -1,0 +1,16 @@
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'rscan.runes.show' | t }}</span>
+    <span class="d">{{ 'rscan.runes.show.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="on()" (change)="setOn($event)" /></div>
+</label>
+@if (on()) {
+  <div class="set-row">
+    <div class="set-label">
+      <span class="t">{{ 'rscan.runes.key' | t }}</span>
+      <span class="d">{{ 'rscan.runes.key.d' | t }}</span>
+    </div>
+    <div class="set-ctrl"><app-hotkey-field name="rewardsScan" [label]="'rscan.runes.key' | t" /></div>
+  </div>
+}

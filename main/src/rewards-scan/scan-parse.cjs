@@ -23,6 +23,9 @@ const LIST = { left: 0.02, right: 0.52, top: 0.12, bottom: 0.66 };
 // The names of that list alone, without the rune drawings and the scene around the book.
 const NAMES = { left: 0.13, right: 0.51, top: 0.13, bottom: 0.68 };
 const REWARD = /^\W{0,3}(\d{1,2}|[il|t!])\s?[x×]\s+\S{3}/i;
+// Verisium remnants list gems instead: "Skill Level 20: Grim Pillars", "Support: Scouring Flame" (the first word may be lost).
+// The Portuguese words are a guess until checked with a Portuguese client.
+const GEM_REWARD = /(^|[^\p{L}])((skill|support|habilidade|suporte)(\s+(level|n[ií]vel)\s+\d{1,2})?|(level|n[ií]vel)\s+\d{1,2})\s?:\s*\S{3}/iu;
 const MIN_REWARDS = 2;
 
 const compact = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -50,7 +53,7 @@ function classifyScreen(lines, imgH, left = 0) {
   if (well) return { kind: 'well', header: well, lines: wellLines(list, well, imgH) };
   const inList = list.filter((l) => l.x - left >= LIST.left * imgH && l.x + l.w - left <= LIST.right * imgH && midY(l) >= LIST.top * imgH && midY(l) <= LIST.bottom * imgH);
   const named = list.some((l) => REMNANT_TITLE.test(compact(l.t)) && midX(l) - left < LIST.right * imgH);
-  const rewards = inList.filter((l) => REWARD.test(l.t)).length;
+  const rewards = inList.filter((l) => REWARD.test(l.t) || GEM_REWARD.test(l.t)).length;
   if (rewards >= (named ? 1 : MIN_REWARDS)) return { kind: 'remnant', header: null, lines: inList };
   return { kind: 'none', header: null, lines: [] };
 }

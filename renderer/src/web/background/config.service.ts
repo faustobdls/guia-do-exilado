@@ -35,7 +35,7 @@ const DEFAULT_CONFIG: AppConfig = {
   // --- slot: runes ---
   runes: { enabled: true, pos: null, pinned: false },
   // --- slot: rewards ---
-  rewardsScan: { enabled: true, minExalted: 50 },
+  rewardsScan: { enabled: true, minExalted: 50, remnant: false },
   // --- slot: follow ---
   follow: { enabled: true, activeId: '', notify: true, pos: null, pinned: false },
   // --- slot: live ---

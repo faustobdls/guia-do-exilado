@@ -237,10 +237,38 @@ same(rm.closestName('Arcanists Etcber', rewardNames), "Arcanist's Etcher", 'remn
 same(rm.closestName('Thaumaturgic Flux (Level 99)', rewardNames), null, 'remnant: nível que não existe não vira outro');
 same(rm.closestName('Skill Level 20: Conductive Runes', rewardNames), null, 'remnant: gema de habilidade fica sem preço');
 const rl = [L('2x Chaos Orb', 0, 200, 9, 9), L('Ix Divine Orb', 0, 100, 9, 9), L('Exalted Orb', 0, 300, 9, 9)];
-const rrw = rm.remnantRows(rl, new Map(rewardNames.map((n) => [n, n])), new Map([['divine orb', { div: 1 }], ['chaos orb', { div: 0.01 }], ['exalted orb', { div: 0.002 }]]));
+const rrw = rm.remnantRows(rl, { rewards: new Map(rewardNames.map((n) => [n, n])) }, new Map([['divine orb', { div: 1 }], ['chaos orb', { div: 0.01 }], ['exalted orb', { div: 0.002 }]]));
 same(rrw.map((r) => [r.name, r.qty, r.div]), [['Divine Orb', 1, 1], ['Chaos Orb', 2, 0.02], ['Exalted Orb', 0, null]], 'remnant: de cima para baixo, preço vezes a quantidade');
 same(rm.bestReward(rrw).name, 'Divine Orb', 'remnant: a melhor');
 same(rm.bestReward(rrw.slice(0, 1)), null, 'remnant: uma só não ganha destaque');
+// Verisium remnant read from a real screen (24/12/2026): gems, a lost "1x" and a lost "Skill".
+same(rm.parseGem('Skill Level 20: Grim Pillars'), { level: 20, name: 'Grim Pillars' }, 'remnant: gema com nível');
+same(rm.parseGem('Support: Scouring Flame'), { level: null, name: 'Scouring Flame' }, 'remnant: suporte sem nível');
+same(rm.parseGem("' g' Skill Level 20: Verisium Manifestations"), { level: 20, name: 'Verisium Manifestations' }, 'remnant: sujeira antes da palavra');
+same(rm.parseGem('Level 20: Powered by Verisium'), { level: 20, name: 'Powered by Verisium' }, 'remnant: "Skill" perdido');
+same([rm.parseGem('Verisium Pile'), rm.parseGem("6x Arcanist's Etcher")], [null, null], 'remnant: o resto não é gema');
+{
+  const gemNames = Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/gem-catalog.json'), 'utf8')).gems);
+  const names = { rewards: new Map(rewardNames.map((n) => [n, n])), gems: new Map(gemNames.map((n) => [n, n])), fixed: new Map([['Thaumaturgic Flux (Level 19)', 1]]) };
+  const read = ['Thaumaturgic Flux (Level 19)', 'Level 20: Powered by Verisium', 'skill Level 20: Bitter Dead', 'Verisium Pile', 'Support: Runeforged Blades'].map((t, i) => L(t, 0, i * 10, 9, 9));
+  const flux = new Map([['thaumaturgic flux (level 19)', { div: 1 }]]);
+  const rows = rm.remnantRows(read, names, flux);
+  same(rows.map((r) => [r.name, r.div, r.gem?.level]), [['Thaumaturgic Flux (Level 19)', 1, undefined], ['Powered by Verisium', null, 20], ['Bitter Dead', null, 20], ['Runeforged Blades', null, null]], 'remnant: painel de verisium');
+  same(rm.bestReward(rows), null, 'remnant: sem melhor enquanto falta buscar gema');
+  const found = rm.remnantRows(read, names, flux, new Map([['Powered by Verisium|20', 3], ['Bitter Dead|20', null], ['Runeforged Blades|', 0.1]]));
+  same([rm.bestReward(found).name, found[2].gem.asked, found[2].div], ['Powered by Verisium', true, null], 'remnant: gemas buscadas entram na melhor');
+  const keys = rows.map((r) => r.gem?.key ?? r.name);
+  same([rm.sameList(keys, keys), rm.sameList(keys, keys.slice(1)), rm.sameList(keys, ['Divine Orb']), rm.sameList([], [])], [true, true, false, false], 'remnant: mesma lista lida de novo');
+  const gm = await import(web + 'rewards-scan/remnant-gems.ts');
+  same(gm.gemSearch('Bitter Dead', 20, 'securable').query.filters.misc_filters.filters.gem_level, { min: 20, max: 20 }, 'gema: nível na busca');
+  same(gm.gemSearch('Bitter Dead', null, 'securable').query.filters.misc_filters, undefined, 'gema: sem nível, sem filtro');
+  const offer = (name, amount, currency) => ({ listing: { account: { name }, price: { amount, currency } } });
+  const money = new Map([['divine', 1], ['exalted', 0.01]]);
+  same(gm.gemPrice([offer('a', 1, 'exalted'), offer('a', 1, 'exalted'), offer('b', 2, 'divine'), offer('c', 3, 'divine'), offer('d', 9, 'mirror'), null, { listing: null }], money), 2, 'gema: preço do meio, um por vendedor');
+  same(gm.gemPrice([], money), null, 'gema: ninguém vendendo');
+  const { firstFreeKey } = await import(web + 'rewards-scan/remnant-key.ts');
+  same([firstFreeKey({}), firstFreeKey({ a: 'f10', b: 'F9' }), firstFreeKey(Object.fromEntries(['F7', 'F8', 'F9', 'F10', 'F11'].map((k) => [k, k])))], ['F10', 'F11', ''], 'tecla livre ao ligar');
+}
 
 const pt = mt.buildIndex([craft('Rings')], 'pt');
 ok(mt.lookupLine(pt, '+31 à Força')?.tier >= 1, 'well: tela do jogo em português');
@@ -275,6 +303,7 @@ same(logic.progressSteps('read').map((s) => s.state), ['done', 'on', 'todo'], 'p
 same(logic.progressSteps('items').map((s) => s.key), ['rscan.step.capture', 'rscan.step.read', 'rscan.step.items'], 'pílula: achando os itens');
 same(logic.progressSteps('tiers')[2], { key: 'rscan.step.tiers', state: 'on' }, 'pílula: conferindo os tiers');
 same(logic.failKey('none', ''), 'rscan.nothing', 'falha: nenhuma das três janelas');
+same(logic.failKey('none', 'runes'), 'rscan.nothingRunes', 'falha: só as runas ligadas');
 same(logic.failKey('well', ''), 'rscan.err.failed', 'falha: janela achada, texto não lido');
 same(logic.failKey('error', 'capture'), 'rscan.err.capture', 'falha: captura');
 same(logic.failKey('error', 'no-engine'), 'rscan.err.noOcr', 'falha: sem leitor de texto');

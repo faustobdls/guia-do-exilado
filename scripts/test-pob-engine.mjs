@@ -12,6 +12,8 @@ if (!fs.existsSync(path.join(pobPath, 'Launch.lua'))) {
   process.exit(77);
 }
 
+// PoB2 0.27 moved the quest rewards from the options, where they start on, to the tree.
+const questsOnTree = fs.readFileSync(path.join(pobPath, 'Classes', 'PassiveTree.lua'), 'utf8').includes('isQuestReward');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-engine-'));
 const load = Module._load;
 Module._load = function (request, ...rest) {
@@ -101,8 +103,11 @@ try {
   const ringSlots = async (on) => must(await worker.evaluateItem({ ...on, itemRaw: text('Rings', 'Sapphire Ring', '+30 to maximum Life') })).slots.map((s) => [s.pob_slot, s.presentation.verdict !== 'NOT_EVALUATED']);
   assert.deepEqual(await ringSlots(build), [['Ring 1', true], ['Ring 2', true]]);
   assert.deepEqual(await ringSlots({ ...build, buildPath: ring3 }), [['Ring 1', true], ['Ring 2', true], ['Ring 3', true]]);
-  const third = must(await worker.evaluateItem({ ...build, buildPath: ring3, itemRaw: text('Rings', 'Sapphire Ring', '+300 to maximum Life') })).slots.find((x) => x.pob_slot === 'Ring 3');
-  assert.equal(third.presentation.rows.find((r) => r.key === 'life').absolute_delta, 300, 'o terceiro anel conta');
+  const third = must(await worker.evaluateItem({ ...build, buildPath: ring3, itemRaw: text('Rings', 'Sapphire Ring', '+300 to maximum Life') })).slots;
+  // Before PoB2 0.27 a quest reward adds 5% increased Life, so it is measured against the same ring in the second slot.
+  const lifeIn = (slot) => third.find((x) => x.pob_slot === slot).presentation.rows.find((r) => r.key === 'life').absolute_delta;
+  assert.ok(lifeIn('Ring 3') >= 300, 'o terceiro anel conta');
+  assert.equal(lifeIn('Ring 3'), lifeIn('Ring 2'), 'o terceiro anel vale o mesmo que o segundo');
   must(await worker.loadBuild(build));
 
   // The build holds a wand and a sceptre: the game allows one sceptre, so it only replaces the other one.
@@ -112,11 +117,11 @@ try {
   const sold = must(await worker.traderEvaluateResults({ ...build, slotName: 'Weapon 2', listings: [listing], league: 'Standard' })).items[0];
   assert.ok(sold.card.implicit_mods.some((m) => m.text === SCEPTRE[1]), 'a habilidade do anúncio entra no item');
   assert.ok(Math.abs(sold.ehp_pct - percent(copied, 'ehp')) < 0.1, `cetro: anúncio ${sold.ehp_pct}, copiado ${percent(copied, 'ehp')}`);
-  // This build has no quest rewards in PoB, so its Spirit is short by what the campaign gives.
+  // From PoB2 0.27 on this build has no quest rewards, so its Spirit is short by what the campaign gives.
   const spiritOf = (slot) => slot.presentation.warnings.find((w) => w.code.startsWith('SPIRIT_SHORTAGE'));
   const maybe = spiritOf(copied);
-  assert.equal(maybe?.code, 'SPIRIT_SHORTAGE_UNVERIFIED');
-  assert.deepEqual(sold.spirit_short, { missing: maybe.values.cand, unverified: true });
+  assert.equal(maybe?.code, questsOnTree ? 'SPIRIT_SHORTAGE_UNVERIFIED' : 'SPIRIT_SHORTAGE');
+  assert.deepEqual(sold.spirit_short, { missing: maybe.values.cand, unverified: questsOnTree });
   // Quest nodes only exist on the 1.0 tree; this build's own tree is older.
   const onNewTree = (name, quests) => {
     const file = path.join(dir, `${name}.xml`);
@@ -139,12 +144,14 @@ try {
   assert.deepEqual(heavy.wear_warnings, worn(heavyCopied), 'o anúncio avisa o mesmo que a comparação');
   assert.deepEqual(sold.wear_warnings, worn(copied));
 
-  // With quest rewards on the tree the number is certain, and the item is at most a sidegrade.
-  const oneQuest = onNewTree('quests-one', '7753,');
-  const [sure] = must(await worker.evaluateItem({ ...oneQuest, itemRaw: text('Sceptres', ...SCEPTRE) })).slots;
-  const soldSure = must(await worker.traderEvaluateResults({ ...oneQuest, slotName: 'Weapon 2', listings: [listing], league: 'Standard' })).items[0];
-  assert.equal(spiritOf(sure)?.code, 'SPIRIT_SHORTAGE');
-  assert.deepEqual(soldSure.spirit_short, { missing: spiritOf(sure).values.cand, unverified: false });
+  // With quest rewards on the tree the number is certain, and the item is at most a sidegrade. Older ones: checked above.
+  if (questsOnTree) {
+    const oneQuest = onNewTree('quests-one', '7753,');
+    const [sure] = must(await worker.evaluateItem({ ...oneQuest, itemRaw: text('Sceptres', ...SCEPTRE) })).slots;
+    const soldSure = must(await worker.traderEvaluateResults({ ...oneQuest, slotName: 'Weapon 2', listings: [listing], league: 'Standard' })).items[0];
+    assert.equal(spiritOf(sure)?.code, 'SPIRIT_SHORTAGE');
+    assert.deepEqual(soldSure.spirit_short, { missing: spiritOf(sure).values.cand, unverified: false });
+  }
   must(await worker.loadBuild(build));
 
   // Upgrader listing x the same text copied. A staff pushes the sceptre out; the main skill goes with the item that granted it.

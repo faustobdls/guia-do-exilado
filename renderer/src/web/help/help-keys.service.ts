@@ -19,7 +19,7 @@ export class HelpKeysService {
   private readonly experimental = signal(false);
   private readonly conflicts = computed(() => this.log.env().hotkeyConflicts ?? []);
 
-  readonly columns = computed(() => hotkeyColumns(this.experimental()));
+  readonly columns = computed(() => hotkeyColumns(this.experimental() || this.cfg.config().rewardsScan?.remnant === true));
 
   // Actions left without their key by the last restore, under the row that was restored.
   readonly moved = signal<{ ids: readonly HotkeyId[]; texts: string[] }>({ ids: [], texts: [] });

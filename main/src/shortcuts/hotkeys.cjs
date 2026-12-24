@@ -160,7 +160,7 @@ function registerHotkeys() {
   bindFn(hk.lastWhisperHideout, () => tradeRequestsIpc.lastWhisperAction('hideout', hk.lastWhisperHideout));
   bindFn(hk.lastWhisperThanks, () => tradeRequestsIpc.lastWhisperAction('thanks', hk.lastWhisperThanks));
 
-  // --- slot: rewards --- (experimental.json only; empty by default; one press = one capture)
+  // --- slot: rewards --- (off until turned on; empty by default; one press = one capture)
   if (rewardsScan.rewardsScanOn() && hk.rewardsScan) {
     bindFn(hk.rewardsScan, () => rewardsScan.scanOnce());
     rewardsScan.prepareRewardsScan();

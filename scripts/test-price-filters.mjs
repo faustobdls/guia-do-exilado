@@ -371,7 +371,8 @@ if (!trade) {
   if (!translate) note('Sem trade-data-pt.json: itens em português pulados.');
   const plans = new Map();
   for (const f of usable) for (const range of [EXACT, BROAD]) for (const preset of ['pseudo', 'base']) plans.set(`${f.name}|${range}|${preset}`, buildPlan(read(f.name), data, range, preset));
-  const plan = (n, range = BROAD, preset = 'pseudo') => plans.get(`${n}|${range}|${preset}`);
+  // fixtureText skips the test when the item is only in the examples file that is not in git.
+  const plan = (n, range = BROAD, preset = 'pseudo') => plans.get(`${n}|${range}|${preset}`) ?? (fixtureText(fixtures, n), undefined);
 
   for (const f of usable) {
     test(`${f.name}: filtros criados nos 4 modos (exato/amplo x pseudo/base) com faixas válidas`, () => {
@@ -692,7 +693,7 @@ if (!trade) {
 
   // Tablet implicits ("Adds a Mirror of Delirium to a Map") come with the base and must not go to debug.log.
   test('tábuas: o implícito do tipo da tábua não vira linha não reconhecida', () => {
-    for (const n of ['EXEMPLOS_ITENS#1', ...(translate ? ['EXEMPLOS_ITENS#2', 'itens-pt#7'] : [])]) assert.deepEqual(plan(n).unmatched, [], n);
+    for (const n of ['items/ritual-tablet-reduced-tribute.txt', ...(translate ? ['itens-pt#7', 'EXEMPLOS_ITENS#2'] : []), 'EXEMPLOS_ITENS#1']) assert.deepEqual(plan(n).unmatched, [], n);
   });
 
   if (translate) {

@@ -41,7 +41,7 @@ export const HOTKEY_COLUMNS: readonly (readonly HotkeyGroup[])[] = [
   ],
 ];
 
-// Listed only when experimental.json turns the feature on (bridge.rewardsScan.available).
+// Listed only when the screen reading is on (Settings, or experimental.json).
 const EXPERIMENTAL_HOTKEYS: ReadonlySet<HotkeyId> = new Set<HotkeyId>(['rewardsScan']);
 
 export function hotkeyColumns(experimental: boolean): readonly (readonly HotkeyGroup[])[] {

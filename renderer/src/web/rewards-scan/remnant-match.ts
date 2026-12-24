@@ -12,6 +12,15 @@ export interface RemnantRow {
   qty: number;
   // Divine, for the whole amount; null = no price.
   div: number | null;
+  // Skill and support gems: poe.ninja does not price them, only a search does. level null = the game does not say it.
+  gem?: { level: number | null; key: string; asked: boolean };
+}
+
+// What the list can hold. rewards and gems: how the game writes each one → its English name; fixed: rewards that always come in one amount.
+export interface RemnantNames {
+  rewards: ReadonlyMap<string, string>;
+  gems?: ReadonlyMap<string, string>;
+  fixed?: ReadonlyMap<string, number>;
 }
 
 const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
@@ -26,6 +35,16 @@ export function parseReward(text: string): { qty: number | null; name: string } 
   }
   const bare = /^\W{0,3}(?:x\s+)?(\p{L}.{4,})$/iu.exec(text.trim());
   return bare ? { qty: null, name: bare[1].trim() } : null;
+}
+
+// "Skill Level 20: Grim Pillars", "Support: Scouring Flame". The scene around the book can hide the first word or add noise before it.
+const GEM_LINE = /(?:^|[^\p{L}])(?:(?:skill|support|habilidade|suporte)(?:\s+(?:level|n[ií]vel)\s+(\d{1,2}))?|(?:level|n[ií]vel)\s+(\d{1,2}))\s?:\s*(.{3,})$/iu;
+
+export function parseGem(text: string): { level: number | null; name: string } | null {
+  const m = GEM_LINE.exec(text.trim());
+  if (!m) return null;
+  const level = m[1] ?? m[2];
+  return { level: level ? Number(level) : null, name: m[3].trim() };
 }
 
 // The known name the text stands for. A gem or Flux level has to be right, and a tie means it cannot be told.
@@ -48,21 +67,40 @@ export function closestName(text: string, names: readonly string[]): string | nu
 }
 
 // Top to bottom, as in the game. A reward whose amount was not read keeps its name and gets no price.
-// names: how the game writes each reward → its English name.
-export function remnantRows(lines: readonly RewardsScanLine[], names: ReadonlyMap<string, string>, prices: ReadonlyMap<string, { div: number }>): RemnantRow[] {
-  const shown = [...names.keys()];
+export function remnantRows(lines: readonly RewardsScanLine[], names: RemnantNames, prices: ReadonlyMap<string, { div: number }>, gemPrices: ReadonlyMap<string, number | null> = new Map()): RemnantRow[] {
+  const shown = [...names.rewards.keys()];
+  const gems = [...(names.gems?.keys() ?? [])];
   return [...lines]
     .sort((a, b) => a.y - b.y)
-    .flatMap((line) => {
+    .flatMap((line): RemnantRow[] => {
+      const gem = parseGem(line.t);
+      if (gem) {
+        const name = names.gems?.get(closestName(gem.name, gems) ?? '');
+        if (!name) return [];
+        const key = gemKey(name, gem.level);
+        return [{ line, name, qty: 1, div: gemPrices.get(key) ?? null, gem: { level: gem.level, key, asked: gemPrices.has(key) } }];
+      }
       const read = parseReward(line.t);
-      const name = read && names.get(closestName(read.name, shown) ?? '');
+      const name = read && names.rewards.get(closestName(read.name, shown) ?? '');
       if (!read || !name) return [];
       const unit = prices.get(name.toLowerCase())?.div ?? null;
-      return [{ line, name, qty: read.qty ?? 0, div: unit !== null && read.qty ? unit * read.qty : null }];
+      const qty = read.qty ?? names.fixed?.get(name) ?? 0;
+      return [{ line, name, qty, div: unit !== null && qty ? unit * qty : null }];
     });
 }
 
+export const gemKey = (name: string, level: number | null): string => `${name}|${level ?? ''}`;
+
+// The same list read twice, even with a line lost in one of the readings.
+const SAME_LIST = 0.7;
+export function sameList(a: readonly string[], b: readonly string[]): boolean {
+  const both = a.filter((n) => b.includes(n)).length;
+  return both > 0 && both >= SAME_LIST * Math.max(a.length, b.length);
+}
+
 export function bestReward(rows: readonly RemnantRow[]): RemnantRow | null {
+  // A gem still without its search could be the best one.
+  if (rows.some((r) => r.gem && !r.gem.asked)) return null;
   const priced = rows.filter((r) => r.div !== null);
   return priced.length > 1 ? priced.reduce((a, b) => (b.div! > a.div! ? b : a)) : null;
 }

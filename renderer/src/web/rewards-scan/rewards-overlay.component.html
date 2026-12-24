@@ -86,9 +86,9 @@
       @for (r of remnant(); track r.line.y) {
         <span class="tag big" [class.best]="r === bestRemnant()" [style.left.%]="remnantX()" [style.top.%]="top(r.line.y + r.line.h / 2)">
           @if (price(r.div); as p) {
-            <span class="n">{{ p.text }}</span><img [src]="p.icon" [alt]="p.cur" draggable="false" />
+            <span class="n">{{ r.gem && !r.gem.level ? '≥ ' : '' }}{{ p.text }}</span><img [src]="p.icon" [alt]="p.cur" draggable="false" />
           } @else {
-            <span class="n">{{ loading() ? '…' : '?' }}</span>
+            <span class="n">{{ remnantBlank(r) }}</span>
           }
           @if (r === bestRemnant()) {
             <em>{{ 'rscan.best' | t }}</em>
@@ -119,6 +119,21 @@
     }
   }
   @if (mode() === 'well' || mode() === 'ritual' || mode() === 'remnant') {
-    <span class="hint">{{ 'rscan.hint' | t: { time: time() } }}</span>
+    <span class="hint" role="status">
+      {{ 'rscan.hint' | t: { time: time() } }}
+      @if (mode() === 'remnant') {
+        @if (gemRun(); as g) {
+          @if (g.wait) {
+            · {{ 'rscan.gems.wait' | t: { s: g.wait } }}
+          } @else if (g.state === 'busy' && g.total) {
+            · {{ 'rscan.gems.busy' | t: { n: g.n, total: g.total } }}
+          } @else if (g.state === 'failed') {
+            · {{ 'rscan.gems.failed' | t: { key: scanKey() } }}
+          }
+        } @else if (gemsToAsk()) {
+          · {{ 'rscan.gems.ask' | t: { key: scanKey() } }}
+        }
+      }
+    </span>
   }
 </div>
