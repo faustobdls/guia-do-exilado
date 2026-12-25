@@ -8,7 +8,8 @@ import { CharacterService } from '../my-character/character.service';
 import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
 import { CharacterPickerComponent } from './character-picker.component';
-import { AGENT_PROVIDERS, AgentService, boldParts } from './agent.service';
+import { pictureUrl } from './picture-file';
+import { AGENT_PROVIDERS, AgentService, MAX_PICTURES, boldParts } from './agent.service';
 
 // Official pages to get each program.
 const INSTALL_URL = {
@@ -82,13 +83,40 @@ export class AgentComponent {
     this.send();
   }
 
+  protected readonly full = computed(() => this.agent.pictures().length >= MAX_PICTURES);
+  protected readonly canSend = computed(() => (!!this.draft().trim() || !!this.agent.pictures().length) && !this.agent.shooting());
+
+  protected paste(ev: ClipboardEvent): void {
+    const files = [...(ev.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+    ev.preventDefault();
+    void this.attach(files);
+  }
+
+  protected drop(ev: DragEvent): void {
+    ev.preventDefault();
+    void this.attach([...(ev.dataTransfer?.files ?? [])]);
+  }
+
+  protected chosen(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    void this.attach([...(input.files ?? [])]);
+    // The same file can be picked again.
+    input.value = '';
+  }
+
+  private async attach(files: readonly File[]): Promise<void> {
+    this.agent.error.set('');
+    for (const f of files) await pictureUrl(f).then((url) => this.agent.addPicture(url), () => this.agent.error.set('bad-image'));
+  }
+
   protected characterReady(name: string): void {
     void this.agent.picked(this.i18n.t(name ? 'agent.pick.ready' : 'agent.pick.readyCode', { name }));
   }
 
   protected send(): void {
-    if (!this.draft().trim() || this.agent.answering()) return;
-    void this.agent.send(this.draft());
+    if (!this.canSend() || this.agent.answering()) return;
+    void this.agent.send(this.draft().trim() || this.i18n.t('agent.picture.only'));
     this.draft.set('');
   }
 }

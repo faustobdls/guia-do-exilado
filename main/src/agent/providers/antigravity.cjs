@@ -1,6 +1,7 @@
 'use strict';
-// Google plan through the official Antigravity CLI: one headless run per message, the conversation continued by its id.
+// Google plan through the official Antigravity CLI: `agy acp` (Agent Client Protocol), one JSON message per line, open between questions.
 // The CLI does the sign-in and keeps it. Its work folder is empty and everything but the game tools is denied.
+// Pictures go inside the message. Allowing it to read just their folder was tested and let it read any file of the computer.
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,37 +11,29 @@ const { TOOL_NAMES } = require('../tools.cjs');
 const DENIED = ['command', 'read_file', 'write_file', 'read_url', 'execute_url'];
 const SETTINGS = JSON.stringify({ permissions: { allow: ['mcp(guia/*)'], deny: DENIED.map((a) => `${a}(*)`) } });
 const STATUS_TIMEOUT_MS = 20_000;
-
-function runArgs(text, conversation) {
-  // --prompt=… in one piece: a message that starts with "-" must not become a flag.
-  return [`--prompt=${text}`, '--output-format', 'stream-json', '--settings', SETTINGS, ...(conversation ? ['--conversation', conversation] : [])];
-}
+const REQUEST_TIMEOUT_MS = 60_000;
 
 // The CLI runs every server tool through one of its own; only the game ones are worth telling (the others were denied).
-const gameTool = (info) => [info?.name, ...Object.values(info?.parameters ?? {})].find((v) => TOOL_NAMES.includes(v)) ?? '';
+const gameTool = (call) => [call?.name, call?.title, ...Object.values(call?.args ?? {}), ...Object.values(call?.rawInput ?? {})].find((v) => TOOL_NAMES.includes(v)) ?? '';
 
 class AntigravityProvider {
   constructor({ dir, mcp, dlog = () => {}, spawnFn = spawn, env = process.env }) {
     Object.assign(this, { dir, mcp, dlog, spawnFn, env });
     this.exe = '';
     this.child = null;
+    this.ready = null;
     this.signing = null;
-    this.stopped = false;
-    this.conversation = '';
+    this.session = '';
+    this.fresh = true;
+    this.turn = null;
+    this.nextId = 1;
+    this.waiting = new Map();
   }
 
-  folder() {
-    const work = path.join(this.dir, 'work');
-    fs.mkdirSync(path.join(work, '.agents'), { recursive: true });
-    return work;
-  }
-
-  get mcpFile() {
-    return path.join(this.dir, 'work', '.agents', 'mcp_config.json');
-  }
-
-  run(args, stdio, extra = {}) {
-    return this.spawnFn(this.exe, args, { cwd: this.folder(), env: this.env, windowsHide: true, stdio, ...extra });
+  run(args, stdio) {
+    const cwd = path.join(this.dir, 'work');
+    fs.mkdirSync(cwd, { recursive: true });
+    return this.spawnFn(this.exe, args, { cwd, env: this.env, windowsHide: true, stdio });
   }
 
   // Exit code of a short command; null when it never ran or took too long.
@@ -74,74 +67,138 @@ class AntigravityProvider {
   }
 
   async signOut() {
+    this.close();
     await this.exitOf(this.run(['logout'], 'ignore'), STATUS_TIMEOUT_MS);
-    this.reset();
   }
 
-  async send(text, emit) {
-    const { url, token } = await this.mcp();
-    this.folder();
-    fs.writeFileSync(this.mcpFile, JSON.stringify({ mcpServers: { guia: { serverUrl: url, headers: { Authorization: `Bearer ${token}` }, timeoutSeconds: 300 } } }), 'utf8');
-    this.stopped = false;
-    const prompt = this.conversation ? text : `${INSTRUCTIONS}\n\nThe player says:\n${text}`;
-    const child = this.run(runArgs(prompt, this.conversation), ['ignore', 'pipe', 'ignore']);
+  start() {
+    this.ready ??= this.boot().catch((err) => {
+      this.close();
+      throw err;
+    });
+    return this.ready;
+  }
+
+  async boot() {
+    const child = this.run(['--settings', SETTINGS, 'acp'], ['pipe', 'pipe', 'ignore']);
     this.child = child;
     let rest = '';
-    let outcome = null;
-    let wrote = false;
-    const event = (line) => {
-      let ev;
-      try {
-        ev = JSON.parse(line);
-      } catch {
-        return;
-      }
-      const step = ev.step_update;
-      if (step?.step_type === 'agent_response' && step.text_delta) {
-        wrote = true;
-        emit({ type: 'text', text: String(step.text_delta), part: String(step.step_index ?? '') });
-      } else if (step?.step_type === 'tool' && step.state === 'ACTIVE') {
-        const name = gameTool(step.tool_info);
-        if (name) emit({ type: 'tool', name });
-      }
-      if (ev.result) outcome = ev.result;
-    };
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
       const lines = (rest + chunk).split('\n');
       rest = lines.pop();
-      for (const line of lines) if (line.trim()) event(line);
+      for (const line of lines) if (line.trim()) this.receive(line);
     });
-    await new Promise((resolve) => {
-      child.on('error', resolve);
-      child.on('close', resolve);
+    child.stdin.on('error', () => undefined);
+    const gone = () => {
+      if (this.child === child) this.close();
+    };
+    child.on('error', gone);
+    child.on('exit', gone);
+    await this.request('initialize', { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'guia-do-exilado', version: '1' } });
+  }
+
+  write(msg) {
+    this.child?.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
+  }
+
+  // timeoutMs 0: an answer takes as long as it needs (the player can stop it).
+  request(method, params, timeoutMs = REQUEST_TIMEOUT_MS) {
+    return new Promise((resolve, reject) => {
+      if (!this.child) return reject(new Error('closed'));
+      const id = this.nextId++;
+      const timer = timeoutMs
+        ? setTimeout(() => {
+            this.waiting.delete(id);
+            reject(new Error('timeout'));
+          }, timeoutMs)
+        : null;
+      this.waiting.set(id, { resolve, reject, timer });
+      this.write({ id, method, params });
     });
-    if (this.child === child) this.child = null;
-    if (rest.trim()) event(rest);
-    if (this.stopped) return { ok: true, stopped: true };
-    if (outcome?.status !== 'SUCCESS') return { ok: false, code: 'provider', message: String(outcome?.error?.message ?? outcome?.error ?? '').slice(0, 300) };
-    this.conversation = String(outcome.conversation_id ?? '');
-    if (!wrote && outcome.response) emit({ type: 'text', text: String(outcome.response), part: 'final' });
-    return { ok: true };
+  }
+
+  receive(line) {
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (msg.method && msg.id !== undefined) {
+      // Permission for anything outside the game tools: always no.
+      if (msg.method === 'session/request_permission') this.write({ id: msg.id, result: { outcome: { outcome: 'cancelled' } } });
+      else this.write({ id: msg.id, error: { code: -32601, message: 'Not supported' } });
+      return;
+    }
+    if (msg.method) {
+      if (msg.method === 'session/update' && this.turn && msg.params?.sessionId === this.session) this.update(msg.params.update);
+      return;
+    }
+    const entry = this.waiting.get(msg.id);
+    if (!entry) return;
+    this.waiting.delete(msg.id);
+    clearTimeout(entry.timer);
+    if (msg.error) entry.reject(Object.assign(new Error(String(msg.error.message || 'error')), { said: true }));
+    else entry.resolve(msg.result ?? {});
+  }
+
+  update(u) {
+    const turn = this.turn;
+    if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text' && u.content.text) turn.emit({ type: 'text', text: String(u.content.text), part: String(turn.part) });
+    else if (u?.sessionUpdate === 'tool_call') {
+      // Text after a tool is another paragraph.
+      turn.part++;
+      const name = gameTool(u);
+      if (name) turn.emit({ type: 'tool', name });
+    }
+  }
+
+  async send(text, emit, pictures = []) {
+    await this.start();
+    if (!this.session) {
+      const { url, token } = await this.mcp();
+      const res = await this.request('session/new', { cwd: path.join(this.dir, 'work'), mcpServers: [{ type: 'http', name: 'guia', url, headers: [{ name: 'Authorization', value: `Bearer ${token}` }] }] });
+      this.session = String(res.sessionId ?? '');
+      if (!this.session) throw new Error('no session');
+      this.fresh = true;
+    }
+    const said = this.fresh ? `${INSTRUCTIONS}\n\nThe player says:\n${text}` : text;
+    this.turn = { emit, part: 0 };
+    try {
+      const prompt = [...pictures.map((p) => ({ type: 'image', mimeType: p.mime, data: p.data })), { type: 'text', text: said }];
+      const res = await this.request('session/prompt', { sessionId: this.session, prompt }, 0);
+      this.fresh = false;
+      return res.stopReason === 'cancelled' ? { ok: true, stopped: true } : { ok: true };
+    } catch (err) {
+      if (err.message === 'closed') return { ok: false, code: 'closed' };
+      return { ok: false, code: 'provider', message: err.said ? err.message.slice(0, 300) : '' };
+    } finally {
+      this.turn = null;
+    }
   }
 
   stop() {
-    if (!this.child) return;
-    this.stopped = true;
-    this.child.kill();
+    if (this.turn && this.session) this.write({ method: 'session/cancel', params: { sessionId: this.session } });
   }
 
   reset() {
-    this.conversation = '';
+    this.session = '';
   }
 
   close() {
-    this.stop();
-    this.signing?.kill();
+    const child = this.child;
+    this.child = null;
+    this.ready = null;
     this.reset();
-    // It holds the key of the server that is closing.
-    fs.rmSync(this.mcpFile, { force: true });
+    for (const { reject, timer } of this.waiting.values()) {
+      clearTimeout(timer);
+      reject(new Error('closed'));
+    }
+    this.waiting.clear();
+    this.signing?.kill();
+    child?.kill();
   }
 }
 
-module.exports = { AntigravityProvider, runArgs, SETTINGS };
+module.exports = { AntigravityProvider, SETTINGS };

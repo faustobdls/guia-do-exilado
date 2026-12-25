@@ -1161,7 +1161,7 @@ export interface AgentState {
   // The program is there but did not answer.
   failed: boolean;
 }
-export type AgentErrorCode = 'off' | 'no-chat' | 'not-installed' | 'provider' | 'sign-in' | 'empty' | 'too-long' | 'busy' | 'closed';
+export type AgentErrorCode = 'off' | 'no-chat' | 'not-installed' | 'provider' | 'sign-in' | 'empty' | 'too-long' | 'busy' | 'closed' | 'no-game' | 'bad-image';
 // stopped = the player stopped the answer; message = what the program said, in its own words.
 export type AgentReply = { ok: true; stopped?: boolean } | { ok: false; code: AgentErrorCode; message?: string };
 // part = which text of the answer it belongs to: a new one starts a new paragraph.
@@ -1186,7 +1186,10 @@ export interface ExiladoAgentApi {
   signIn(): Promise<AgentReply>;
   signOut(): Promise<AgentReply>;
   // Resolves at the end of the answer; the text arrives by onEvent.
-  send(text: string): Promise<AgentReply>;
+  // pictures: up to 4 data URLs (PNG or JPEG).
+  send(text: string, pictures?: readonly string[]): Promise<AgentReply>;
+  // One picture of the game now, as a data URL, without the app's windows over it.
+  gamePicture(): Promise<{ ok: true; image: string } | { ok: false; code: AgentErrorCode }>;
   onEvent(cb: (ev: AgentEvent) => void): Unsub;
   stop(): void;
   newChat(): void;

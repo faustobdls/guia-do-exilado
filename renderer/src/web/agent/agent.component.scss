@@ -192,3 +192,48 @@
   color: var(--muted);
   font-size: var(--fs-xs);
 }
+
+.pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  img {
+    display: block;
+    max-width: 220px;
+    max-height: 120px;
+    border: 1px solid var(--copper-dim);
+    border-radius: 8px;
+  }
+}
+.msg .pics {
+  margin-bottom: var(--space-sm);
+}
+.pic {
+  position: relative;
+  button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--copper-dim);
+    border-radius: 50%;
+    background: var(--bg-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+}
+.see {
+  align-items: center;
+}
+.always {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}

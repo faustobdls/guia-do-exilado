@@ -14,7 +14,7 @@ const OPEN = ['title Claude - Guia do Exilado', 'call "%GUIA_CLAUDE%" --mcp-conf
 const LOGIN = ['title Claude - Guia do Exilado', 'call "%GUIA_CLAUDE%" auth login --claudeai', 'if errorlevel 1 pause'];
 const MCP = JSON.stringify({ mcpServers: { guia: { type: 'http', url: '${GUIA_AGENT_URL}', headers: { Authorization: 'Bearer ${GUIA_AGENT_TOKEN}' } } } }, null, 2);
 // Fixed text: the message goes through stdin and the conversation id through the environment.
-const CHAT = '-p --output-format stream-json --include-partial-messages --verbose --mcp-config mcp.json --strict-mcp-config --tools "" --allowedTools "mcp__guia" --setting-sources "" --system-prompt-file prompt.md';
+const CHAT = '-p --input-format stream-json --output-format stream-json --include-partial-messages --verbose --mcp-config mcp.json --strict-mcp-config --tools "" --allowedTools "mcp__guia" --setting-sources "" --system-prompt-file prompt.md';
 const SESSION = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const STATUS_TIMEOUT_MS = 20_000;
 const POLL_MS = 2_000;
@@ -87,7 +87,7 @@ class ClaudeProvider {
     return this.console('claude.cmd', OPEN, await this.prepare());
   }
 
-  async send(text, emit) {
+  async send(text, emit, pictures = []) {
     const vars = await this.prepare();
     const env = { ...this.env, ...vars, GUIA_CLAUDE: this.exe, GUIA_CLAUDE_SESSION: this.session };
     // A key in the environment would be charged instead of the plan.
@@ -119,7 +119,8 @@ class ClaudeProvider {
       for (const line of lines) if (line.trim()) event(line);
     });
     child.stdin.on('error', () => undefined);
-    child.stdin.end(text, 'utf8');
+    const content = [...pictures.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mime, data: p.data } })), { type: 'text', text }];
+    child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n', 'utf8');
     await new Promise((resolve) => {
       child.on('error', resolve);
       child.on('close', resolve);

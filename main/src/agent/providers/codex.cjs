@@ -175,22 +175,29 @@ class CodexProvider {
     this.reset();
   }
 
-  async send(text, emit) {
+  async send(text, emit, pictures = []) {
     await this.start();
     if (!this.threadId) {
       const res = await this.request('thread/start', { cwd: this.work, sandbox: 'read-only', approvalPolicy: 'never', developerInstructions: INSTRUCTIONS, ephemeral: true });
       this.threadId = String(res.thread?.id ?? '');
       if (!this.threadId) throw new Error('no thread');
     }
+    // Codex takes pictures as files: they live only during the answer.
+    const files = pictures.map((p, i) => {
+      const file = path.join(this.work, `picture-${i}.jpg`);
+      fs.writeFileSync(file, Buffer.from(p.data, 'base64'));
+      return file;
+    });
     const done = new Promise((resolve) => {
       this.turn = { id: '', emit, error: '', end: resolve };
     });
     try {
-      const res = await this.request('turn/start', { threadId: this.threadId, input: [{ type: 'text', text, text_elements: [] }] });
+      const res = await this.request('turn/start', { threadId: this.threadId, input: [...files.map((file) => ({ type: 'localImage', path: file })), { type: 'text', text, text_elements: [] }] });
       if (this.turn) this.turn.id = String(res.turn?.id ?? '');
       return await done;
     } finally {
       this.turn = null;
+      for (const file of files) fs.rmSync(file, { force: true });
     }
   }
 

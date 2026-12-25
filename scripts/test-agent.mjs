@@ -176,6 +176,7 @@ function fakeChild() {
   };
   return c;
 }
+const PIC = { mime: 'image/jpeg', data: Buffer.from('foto').toString('base64') };
 const mcp = async () => ({ url: 'http://127.0.0.1:5/mcp', token: 'segredo' });
 
 const { CodexProvider } = require(A + 'providers/codex.cjs');
@@ -246,7 +247,11 @@ const { CodexProvider } = require(A + 'providers/codex.cjs');
   same([await p.send('oi', (e) => events.push(e)), events], [{ ok: true }, [{ type: 'tool', name: 'get_character' }, { type: 'text', text: 'Olá', part: 'a' }]], 'codex: resposta');
   await tick();
   same(heard.find((m) => m.id === 900)?.result, { decision: 'decline' }, 'codex: comando sempre negado');
-  await p.send('de novo', () => {});
+  const sent = [];
+  const real = p.request.bind(p);
+  p.request = (method, params) => (method === 'turn/start' && sent.push(params.input.map((i) => (i.path ? fs.readFileSync(i.path, 'utf8') : i.type))), real(method, params));
+  await p.send('de novo', () => {}, [PIC]);
+  same([sent[0], fs.readdirSync(path.join(tmp, 'codex', 'work'))], [['foto', 'text'], []], 'codex: imagem vai junto e o arquivo some depois');
   same(heard.filter((m) => m.method === 'thread/start').length, 1, 'codex: mesma conversa');
   p.reset();
   script = 'fail';
@@ -269,18 +274,32 @@ const { CodexProvider } = require(A + 'providers/codex.cjs');
 const { AntigravityProvider, SETTINGS } = require(A + 'providers/antigravity.cjs');
 {
   const runs = [];
+  const heard = [];
   let status = 1;
-  let lines = [];
+  let script = 'ok';
   const spawnFn = (_exe, args, opts) => {
     const c = fakeChild();
     runs.push({ args, opts, c });
-    if (args[0] === 'login') setTimeout(() => c.emit('exit', args.includes('--status') ? status : 0), 2);
-    else if (lines) {
-      setImmediate(() => {
-        for (const l of lines) c.stdout.write(JSON.stringify(l) + '\n');
-        c.kill();
-      });
-    }
+    if (args[0] === 'login' || args[0] === 'logout') return setTimeout(() => c.emit('exit', args.includes('--status') ? status : 0), 2), c;
+    const say = (m) => c.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n');
+    const update = (u, sessionId = 's1') => say({ method: 'session/update', params: { sessionId, update: u } });
+    c.stdin.on('data', (d) => {
+      for (const l of String(d).split('\n').filter(Boolean)) {
+        const m = JSON.parse(l);
+        heard.push(m);
+        if (m.method === 'initialize') say({ id: m.id, result: { protocolVersion: 1 } });
+        if (m.method === 'session/new') say({ id: m.id, result: { sessionId: 's1' } });
+        if (m.method === 'session/cancel') say({ id: heard.findLast((x) => x.method === 'session/prompt').id, result: { stopReason: 'cancelled' } });
+        if (m.method !== 'session/prompt' || script === 'hang') continue;
+        if (script === 'fail') return say({ id: m.id, error: { code: 1, message: 'cota' } });
+        say({ id: 'p1', method: 'session/request_permission', params: { sessionId: 's1' } });
+        update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'NÃO' } }, 'outra');
+        update({ sessionUpdate: 'tool_call', name: 'read_file', args: { Path: 'x' } });
+        update({ sessionUpdate: 'tool_call', name: 'call_mcp_tool', args: { ServerName: 'guia', ToolName: 'get_stats' } });
+        update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Oi' } });
+        say({ id: m.id, result: { stopReason: 'end_turn' } });
+      }
+    });
     return c;
   };
   const p = new AntigravityProvider({ dir: path.join(tmp, 'agy'), mcp, spawnFn, env: {} });
@@ -289,27 +308,35 @@ const { AntigravityProvider, SETTINGS } = require(A + 'providers/antigravity.cjs
   status = 0;
   same([(await p.status()).signedIn, await p.signIn(500)], [true, true], 'agy: login');
   same(JSON.parse(SETTINGS).permissions, { allow: ['mcp(guia/*)'], deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] }, 'agy: só as ferramentas do jogo');
-  lines = [
-    { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_info: { name: 'read_file', parameters: { Path: 'x' } } } },
-    { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_info: { name: 'call_mcp_tool', parameters: { ServerName: 'guia', ToolName: 'get_stats' } } } },
-    { event: 'step_update', step_update: { step_type: 'agent_response', step_index: 2, text_delta: 'Oi' } },
-    { event: 'result', result: { status: 'SUCCESS', conversation_id: 'c1', response: 'Oi' } },
-  ];
   const events = [];
-  same([await p.send('--help', (e) => events.push(e)), events], [{ ok: true }, [{ type: 'tool', name: 'get_stats' }, { type: 'text', text: 'Oi', part: '2' }]], 'agy: resposta');
-  ok(runs.at(-1).args[0].startsWith('--prompt=') && runs.at(-1).args[0].endsWith('--help'), 'agy: mensagem nunca vira opção');
-  same(JSON.parse(fs.readFileSync(p.mcpFile, 'utf8')).mcpServers.guia.serverUrl, 'http://127.0.0.1:5/mcp', 'agy: ferramentas ligadas');
+  same([await p.send('olha', (e) => events.push(e), [PIC]), events], [{ ok: true }, [{ type: 'tool', name: 'get_stats' }, { type: 'text', text: 'Oi', part: '2' }]], 'agy: resposta');
+  same([runs.at(-1).args[0], runs.at(-1).args[2]], ['--settings', 'acp'], 'agy: modo oficial, com as travas');
+  await tick();
+  same(heard.find((m) => m.id === 'p1')?.result, { outcome: { outcome: 'cancelled' } }, 'agy: permissão sempre negada');
+  const prompts = () => heard.filter((m) => m.method === 'session/prompt').map((m) => m.params.prompt);
+  same(prompts()[0][0], { type: 'image', mimeType: PIC.mime, data: PIC.data }, 'agy: imagem dentro da mensagem');
+  const opened = heard.find((m) => m.method === 'session/new').params.mcpServers[0];
+  same([opened.url, opened.headers[0].value], ['http://127.0.0.1:5/mcp', 'Bearer segredo'], 'agy: ferramentas ligadas');
+  ok(!runs.at(-1).args.join(' ').includes('segredo') && !fs.readdirSync(path.join(tmp, 'agy', 'work')).length, 'agy: a chave local não vai para o disco nem para a linha de comando');
   await p.send('mais', () => {});
-  same([runs.at(-1).args[0], runs.at(-1).args.slice(-2)], ['--prompt=mais', ['--conversation', 'c1']], 'agy: continua a conversa');
-  lines = [{ event: 'result', result: { status: 'ERROR', error: 'cota' } }];
+  same([prompts()[1], heard.filter((m) => m.method === 'session/new').length], [[{ type: 'text', text: 'mais' }], 1], 'agy: continua a conversa');
+  p.reset();
+  await p.send('outra', () => {});
+  same(heard.filter((m) => m.method === 'session/new').length, 2, 'agy: conversa nova');
+  script = 'fail';
   same(await p.send('x', () => {}), { ok: false, code: 'provider', message: 'cota' }, 'agy: falha com o motivo');
-  lines = null;
-  const going = p.send('x', () => {});
+  script = 'hang';
+  let going = p.send('x', () => {});
   await tick();
   p.stop();
   same(await going, { ok: true, stopped: true }, 'agy: parar');
+  going = p.send('x', () => {});
+  await tick();
+  runs.at(-1).c.kill();
+  same((await going).code, 'closed', 'agy: programa fechou no meio');
+  script = 'ok';
+  same((await p.send('x', () => {})).ok, true, 'agy: abre de novo sozinho');
   p.close();
-  ok(!fs.existsSync(p.mcpFile), 'agy: a chave local sai do disco ao fechar');
 }
 
 const { ClaudeProvider, OPEN, LOGIN, MCP } = require(A + 'providers/claude.cjs');
@@ -378,9 +405,11 @@ const { installLines, openInstaller, INSTALLERS } = require(A + 'providers/conso
       { type: 'result', is_error: false, session_id: ID, result: 'Oi' },
     ];
     const events = [];
-    same([await q.send('" & calc.exe', (e) => events.push(e)), events], [{ ok: true }, [{ type: 'tool', name: 'get_stats' }, { type: 'text', text: 'Oi', part: 'm2:1' }]], 'claude: resposta');
+    same([await q.send('" & calc.exe', (e) => events.push(e), [PIC]), events], [{ ok: true }, [{ type: 'tool', name: 'get_stats' }, { type: 'text', text: 'Oi', part: 'm2:1' }]], 'claude: resposta');
     const first = chats[0];
-    same([first.said, first.args.includes('calc'), first.opts.env.ANTHROPIC_API_KEY], ['" & calc.exe', false, undefined], 'claude: mensagem nunca vira comando, e a chave da API não é usada');
+    const content = JSON.parse(first.said).message.content;
+    same(content[0], { type: 'image', source: { type: 'base64', media_type: PIC.mime, data: PIC.data } }, 'claude: imagem dentro da mensagem');
+    same([content[1].text, first.args.includes('calc'), first.opts.env.ANTHROPIC_API_KEY], ['" & calc.exe', false, undefined], 'claude: mensagem nunca vira comando, e a chave da API não é usada');
     ok(/--tools ""/.test(first.args) && !/--resume/.test(first.args), 'claude: conversa nova, só com as ferramentas do jogo');
     await q.send('mais', () => {});
     same([/--resume %GUIA_CLAUDE_SESSION%/.test(chats[1].args), chats[1].opts.env.GUIA_CLAUDE_SESSION], [true, ID], 'claude: continua a conversa');
@@ -399,6 +428,27 @@ const { installLines, openInstaller, INSTALLERS } = require(A + 'providers/conso
   for (const id of ['codex', 'antigravity', 'claude']) ok(installLines(id).some((l) => l.includes(`irm ${INSTALLERS[id]} | iex`)), 'instalador oficial: ' + id);
   same(Object.values(INSTALLERS).map((u) => new URL(u).hostname), ['chatgpt.com', 'antigravity.google', 'claude.ai'], 'instaladores só dos sites oficiais');
   same(await openInstaller('codex', dir, { spawnFn, env: {} }), true, 'instalador abre numa janela');
+}
+
+// --- pictures ---
+{
+  const Module = require('node:module');
+  const load = Module._load;
+  const image = (size) => ({ isEmpty: () => !size, getSize: () => size, resize: (o) => image({ width: o.width, height: o.height }), toJPEG: () => Buffer.from(`${size.width}x${size.height}`) });
+  Module._load = (name, ...rest) => (name === 'electron' ? { nativeImage: { createFromDataURL: (u) => image(u.includes('ruim') ? null : { width: 4000, height: 1000 }) } } : load(name, ...rest));
+  const { cleanPictures, gamePicture } = require(A + 'pictures.cjs');
+  Module._load = load;
+  const png = 'data:image/png;base64,AAAA';
+  same([cleanPictures(undefined), Buffer.from(cleanPictures([png])[0].data, 'base64').toString()], [[], '2000x500'], 'imagem grande diminui');
+  same([['data:image/svg+xml;base64,AA'], ['C:/x.png'], ['data:image/png;base64,ruim'], [png, png, png, png, png], 'x', [5]].map(cleanPictures), [null, null, null, null, null, null], 'só imagem de verdade, e até 4');
+  const log = [];
+  const win = { isDestroyed: () => false, setContentProtection: (v) => log.push(v) };
+  const shot = (capture) => gamePicture({ capture, windows: () => [win, null], wait: async () => log.push('espera') });
+  ok((await shot(async () => (log.push('foto'), image({ width: 100, height: 50 })))).startsWith('data:image/jpeg;base64,'), 'foto do jogo');
+  same(log, [true, 'espera', 'foto', false], 'foto sem as janelas do Guia na frente');
+  same(await shot(async () => null), '', 'jogo fechado');
+  await shot(async () => { throw new Error('x'); }).catch(() => undefined);
+  same(log.at(-1), false, 'falhou: as janelas voltam a aparecer em gravações');
 }
 
 // --- which program runs ---

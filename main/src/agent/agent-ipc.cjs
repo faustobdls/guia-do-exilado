@@ -10,6 +10,7 @@ const { RENDERER_DIR } = require('../app/constants.cjs');
 const overlays = require('../windowing/overlays.cjs');
 const { INSTRUCTIONS } = require('./prompt.cjs');
 const { McpServer } = require('./mcp-server.cjs');
+const { cleanPictures, gamePicture } = require('./pictures.cjs');
 const { createTools } = require('./tools.cjs');
 const { locate } = require('./providers/locate.cjs');
 const { CodexProvider } = require('./providers/codex.cjs');
@@ -110,20 +111,34 @@ async function withProvider(run) {
   }
 }
 
-function send(text, emit) {
+function send(text, pictures, emit) {
   const message = String(text ?? '').trim();
   if (!message) return refuse('empty');
   if (message.length > MAX_MESSAGE) return refuse('too-long');
   if (answering) return refuse('busy');
+  const images = cleanPictures(pictures);
+  if (!images) return refuse('bad-image');
   if (!PROVIDERS[chosen()].chat) return refuse('no-chat');
   return withProvider(async (p) => {
     answering = p;
     try {
-      return await p.send(message, emit);
+      return await p.send(message, emit, images);
     } finally {
       answering = null;
     }
   });
+}
+
+// One picture for one click (or for one message, with that option on). It goes to the page, and from there only with the message.
+async function picture() {
+  if (!enabled()) return refuse('off');
+  try {
+    const image = await gamePicture({ capture: () => require('../rewards-scan/rewards-scan.cjs').captureGame(), windows: overlays.appWindows });
+    return image ? { ok: true, image } : refuse('no-game');
+  } catch (err) {
+    dlog('agente: foto do jogo falhou', { msg: String(err?.message || err).slice(0, 120) });
+    return refuse('no-game');
+  }
 }
 
 // The maker's own installer, in a window the player follows; it runs only on this click.
@@ -177,7 +192,8 @@ function registerAgentIpc() {
   ipcMain.handle('agent:state', () => state());
   ipcMain.handle('agent:sign-in', () => withProvider(async (p) => ((await p.signIn(SIGN_IN_TIMEOUT_MS)) ? { ok: true } : refuse('sign-in'))));
   ipcMain.handle('agent:sign-out', () => withProvider(async (p) => (p.signOut ? (await p.signOut(), { ok: true }) : refuse('no-chat'))));
-  ipcMain.handle('agent:send', (_e, text) => send(text, (ev) => overlays.send(shared.mainWin, 'agent:event', ev)));
+  ipcMain.handle('agent:send', (_e, text, pictures) => send(text, pictures, (ev) => overlays.send(shared.mainWin, 'agent:event', ev)));
+  ipcMain.handle('agent:game-picture', () => picture());
   ipcMain.on('agent:stop', () => answering?.stop());
   ipcMain.on('agent:new-chat', () => running.get(chosen())?.reset?.());
   ipcMain.handle('agent:install', () => install());

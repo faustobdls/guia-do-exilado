@@ -27,7 +27,7 @@ let turn = 0;
 const show = (payload) => rewardsWindow.showRewards(payload, turn);
 const closed = () => turn !== rewardsWindow.closeCount();
 
-// Physical pixels of the game's inside, cut from a picture of its screen.
+// Physical pixels of the game's inside, cut from a picture of its screen. The agent's picture button uses it too.
 async function captureGame() {
   const px = gameClientRect();
   if (!px) return null;
@@ -199,4 +199,4 @@ function registerRewardsIpc() {
 // Read by hotkeys.cjs: the whole reading, or only the Runeshape Combinations list.
 const rewardsScanOn = () => isRewardsScanOn(shared.config) || shared.config?.rewardsScan?.remnant === true;
 
-module.exports = { scanOnce, registerRewardsIpc, rewardsScanOn, prepareRewardsScan, stopRewardsScan };
+module.exports = { captureGame, scanOnce, registerRewardsIpc, rewardsScanOn, prepareRewardsScan, stopRewardsScan };

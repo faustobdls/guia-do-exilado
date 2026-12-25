@@ -91,4 +91,4 @@ function whenOverlayReady(win, selector) {
   });
 }
 
-Object.assign(exports, { namedWindows, overlayWindows, send, rendererUrl, overlayUrl, broadcastConfig, whenOverlayReady, registerOverlayProtocol });
+Object.assign(exports, { namedWindows, appWindows, overlayWindows, send, rendererUrl, overlayUrl, broadcastConfig, whenOverlayReady, registerOverlayProtocol });

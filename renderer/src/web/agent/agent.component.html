@@ -49,6 +49,13 @@
             @if (m.tools.length) {
               <p class="used"><app-icon name="hammer" [size]="13" /> {{ toolNames(m.tools) }}</p>
             }
+            @if (m.pictures?.length) {
+              <div class="pics">
+                @for (src of m.pictures; track $index) {
+                  <img [src]="src" [alt]="'agent.picture' | t" />
+                }
+              </div>
+            }
             @if (m.text) {
               <div class="text">@for (p of boldParts(m.text); track $index) {@if (p.bold) {<b>{{ p.text }}</b>} @else {<span>{{ p.text }}</span>}}</div>
             } @else if (last && agent.answering()) {
@@ -67,12 +74,28 @@
         }
       </div>
 
-      <form class="ask" (submit)="$event.preventDefault(); send()">
-        <textarea #field name="ask" rows="3" [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown)="key($event)" [placeholder]="'agent.ask' | t" [attr.aria-label]="'agent.ask' | t"></textarea>
+      @if (agent.pictures().length) {
+        <div class="pics">
+          @for (src of agent.pictures(); track $index) {
+            <span class="pic">
+              <img [src]="src" [alt]="'agent.picture' | t" />
+              <button type="button" [title]="'agent.picture.remove' | t" [attr.aria-label]="'agent.picture.remove' | t" (click)="agent.removePicture($index)"><app-icon name="minus" [size]="13" /></button>
+            </span>
+          }
+        </div>
+      }
+      <div class="acts see">
+        <button type="button" class="btn small" [disabled]="full() || agent.shooting()" [appBusy]="agent.shooting()" [title]="'agent.picture.game.d' | t" (click)="agent.shoot()"><app-icon name="eye" [size]="15" /> {{ 'agent.picture.game' | t }}</button>
+        <button type="button" class="btn small" [disabled]="full()" [title]="'agent.picture.attach.d' | t" (click)="file.click()"><app-icon name="plus" [size]="15" /> {{ 'agent.picture.attach' | t }}</button>
+        <input #file type="file" accept="image/*" multiple hidden (change)="chosen($event)" />
+        <label class="always" [title]="'agent.picture.always.d' | t"><input type="checkbox" class="toggle" [checked]="agent.seeGame()" (change)="agent.seeGame.set($any($event.target).checked)" /> {{ 'agent.picture.always' | t }}</label>
+      </div>
+      <form class="ask" (submit)="$event.preventDefault(); send()" (dragover)="$event.preventDefault()" (drop)="drop($event)">
+        <textarea #field name="ask" rows="3" [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown)="key($event)" (paste)="paste($event)" [placeholder]="'agent.ask' | t" [attr.aria-label]="'agent.ask' | t"></textarea>
         @if (agent.answering()) {
           <button type="button" class="btn" (click)="agent.stop()">{{ 'agent.stop' | t }}</button>
         } @else {
-          <button type="submit" class="btn primary" [disabled]="!draft().trim()">{{ 'agent.send' | t }}</button>
+          <button type="submit" class="btn primary" [disabled]="!canSend()">{{ 'agent.send' | t }}</button>
         }
       </form>
       <p class="foot">{{ 'agent.foot' | t }} @if (provider() === 'claude') {<span>{{ 'agent.prototype' | t }}</span>}</p>

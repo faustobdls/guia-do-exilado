@@ -241,6 +241,7 @@ function browserFallback(): ExiladoBridge {
       signIn: async () => ({ ok: false, code: 'not-installed' }),
       signOut: async () => ({ ok: true }),
       send: async () => ({ ok: false, code: 'not-installed' }),
+      gamePicture: async () => ({ ok: false, code: 'no-game' }),
       onEvent: noop,
       stop: () => {},
       newChat: () => {},

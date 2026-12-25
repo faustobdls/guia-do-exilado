@@ -8,6 +8,8 @@ export interface AgentMessage {
   text: string;
   // Tools used on the way to this answer, in order and without repeats.
   tools: string[];
+  // Sent with the player's message (data URLs).
+  pictures?: readonly string[];
   // The answer waits for a character: the picker shows under it. name = the one mentioned, '' = none.
   pick?: { name: string };
   error?: AgentErrorCode;
@@ -16,6 +18,7 @@ export interface AgentMessage {
 }
 
 export const AGENT_OFF: AgentConfig = { enabled: false, provider: 'codex', sync: false, account: '' };
+export const MAX_PICTURES = 4;
 export const AGENT_PROVIDERS: readonly AgentProviderId[] = ['codex', 'antigravity', 'claude'];
 
 /** Adds an event to the answer being written; another part of the text starts a new paragraph. */
@@ -49,6 +52,11 @@ export class AgentService {
   readonly signingIn = signal(false);
   // Failure of the sign-in or of opening the window; the ones of an answer stay with it.
   readonly error = signal<AgentErrorCode | ''>('');
+  // Waiting to go with the next message.
+  readonly pictures = signal<readonly string[]>([]);
+  readonly shooting = signal(false);
+  // On: every message takes a picture of the game as it is sent. Only until the app closes.
+  readonly seeGame = signal(false);
   private part = '';
   private asked = 0;
 
@@ -112,14 +120,37 @@ export class AgentService {
     if (!res.ok) this.error.set(res.code);
   }
 
-  async send(raw: string): Promise<void> {
+  addPicture(url: string): void {
+    this.pictures.update((list) => (list.length < MAX_PICTURES ? [...list, url] : list));
+  }
+
+  removePicture(index: number): void {
+    this.pictures.update((list) => list.filter((_, i) => i !== index));
+  }
+
+  async shoot(): Promise<void> {
+    if (this.shooting() || this.pictures().length >= MAX_PICTURES) return;
+    this.shooting.set(true);
+    this.error.set('');
+    const res = await bridge.agent.gamePicture().catch(() => ({ ok: false as const, code: 'no-game' as const }));
+    if (res.ok) this.addPicture(res.image);
+    else this.error.set(res.code);
+    this.shooting.set(false);
+  }
+
+  async send(raw: string, own = true): Promise<void> {
     const text = raw.trim();
-    if (!text || this.answering()) return;
+    if (!text || this.answering() || this.shooting()) return;
+    this.error.set('');
+    // Without the game on screen the message still goes, with the reason on top.
+    if (own && this.seeGame()) await this.shoot();
+    const pictures = own ? this.pictures() : [];
+    if (own) this.pictures.set([]);
     this.part = '';
     this.closePick();
     this.answering.set(true);
-    this.messages.update((list) => [...list, { who: 'player', text, tools: [] }, { who: 'agent', text: '', tools: [] }]);
-    const res = await bridge.agent.send(text).catch((): AgentReply => ({ ok: false, code: 'provider' }));
+    this.messages.update((list) => [...list, { who: 'player', text, tools: [], pictures }, { who: 'agent', text: '', tools: [] }]);
+    const res = await bridge.agent.send(text, pictures).catch((): AgentReply => ({ ok: false, code: 'provider' }));
     this.update((m) => (res.ok ? { ...m, stopped: res.stopped } : { ...m, error: res.code, detail: res.message }));
     this.answering.set(false);
   }
@@ -127,7 +158,7 @@ export class AgentService {
   // Picked and synced: the card closes and the request goes on by itself.
   picked(text: string): Promise<void> {
     this.closePick();
-    return this.send(text);
+    return this.send(text, false);
   }
 
   closePick(): void {
@@ -141,6 +172,7 @@ export class AgentService {
   newChat(): void {
     if (this.answering()) return;
     this.messages.set([]);
+    this.pictures.set([]);
     bridge.agent.newChat();
   }
 

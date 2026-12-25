@@ -7,7 +7,8 @@ de terceiros: cada tecla ou clique seu faz no máximo uma ação no jogo, e nada
 
 - Ler ou alterar a memória do jogo.
 - Injetar DLL ou código no jogo.
-- Capturar a tela sozinho ou enviar uma imagem dela. A única leitura da tela é opcional e vem desligada (veja abaixo).
+- Capturar a tela sozinho. As únicas leituras da tela são opcionais, vêm desligadas e dependem de um clique ou tecla sua
+  (veja abaixo). Só a foto que você manda ao agente de IA sai do computador.
 - Fazer mais de uma ação por tecla, ou qualquer ação sem você apertar uma tecla ou clicar.
 - Pedir sua senha ou o seu POESESSID.
 
@@ -24,6 +25,8 @@ de terceiros: cada tecla ou clique seu faz no máximo uma ação no jogo, e nada
   desligado por padrão): cada aperto da tecla tira uma
   foto do jogo, o leitor de texto do Windows lê os nomes no seu PC, e a foto é apagada. Nada é clicado, e nenhuma leitura se repete
   sozinha. Na lista de runas, no segundo aperto, os nomes das gemas são buscados no site de trade.
+- **Uma foto do jogo para o agente de IA** (só com o agente ligado): tirada quando você clica em Foto do jogo, ou a cada mensagem
+  se você marcar essa opção. As janelas do Guia não aparecem, mas outra janela na frente do jogo aparece.
 - **Seu filtro de itens**: o filtro que o jogo baixou, para a aba Filtro.
 
 ## O que o app envia ao jogo
@@ -37,7 +40,7 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
 
 ## Internet
 
-- **O agente de IA** (experimental, só se você ligar em Configurações → Agente): suas perguntas, seu personagem, suas builds salvas
+- **O agente de IA** (experimental, só se você ligar em Configurações → Agente): suas perguntas, as imagens que você mandar, seu personagem, suas builds salvas
   e os itens pesquisados vão para a empresa que você escolher. O login é feito na página oficial e fica com o programa dela; o app não
   vê a senha. O agente só lê e calcula: não envia nada ao jogo e não compra nada.
 - **A sincronização com o poe.ninja** (só se você ligar): o nome da sua conta vai para o site, para buscar o personagem.
@@ -70,7 +73,8 @@ each key press or click of yours does at most one action in the game, and nothin
 
 - Read or change the game's memory.
 - Inject DLLs or code into the game.
-- Capture the screen on its own or send a picture of it. The only screen reading is optional and off by default (see below).
+- Capture the screen on its own. The only screen readings are optional, off by default and need a click or key of yours
+  (see below). Only the picture you send to the AI agent leaves the computer.
 - Do more than one action per key press, or any action without you pressing a key or clicking.
 - Ask for your password or your POESESSID.
 
@@ -87,6 +91,8 @@ each key press or click of yours does at most one action in the game, and nothin
   default): each key press takes one picture
   of the game, Windows' own text reader reads the names on your PC, and the picture is deleted. Nothing is clicked, and no
   reading repeats on its own. On the runes list, on the second press, the gem names are searched on the trade site.
+- **A picture of the game for the AI agent** (only with the agent on): taken when you click Picture of the game, or with each
+  message if you tick that option. The Guide's windows do not show, but another window in front of the game does.
 - **Your item filter**: the filter the game downloaded, for the Filter tab.
 
 ## What the app sends to the game
@@ -100,7 +106,7 @@ Always from a key press or click of yours, only with PoE2 focused:
 
 ## Internet
 
-- **The AI agent** (experimental, only if you turn it on in Settings → Agent): your questions, your character, your saved builds and
+- **The AI agent** (experimental, only if you turn it on in Settings → Agent): your questions, the pictures you send, your character, your saved builds and
   the items searched go to the company you pick. You sign in on the official page and its program keeps the login; the app does not see
   the password. The agent only reads and calculates: it sends nothing to the game and buys nothing.
 - **The poe.ninja sync** (only if you turn it on): your account name goes to the site, to find the character.
