@@ -53,6 +53,24 @@ function parse(res) {
   }
 }
 
+/** Characters of the account for the picker, one entry per name (the newest), the last updated first. → { ok, list } or { ok: false, code }. */
+async function listCharacters({ account: raw, silent }, deps) {
+  const account = accountSlug(raw);
+  if (!account) return { ok: false, code: 'account' };
+  try {
+    const json = parse(await deps.pageFetch('ninja', profileUrl(account), listPath(account), { silent: silent === true }));
+    if (!json) return { ok: false, code: 'no-account' };
+    const seen = new Set();
+    const list = cleanList(json)
+      .sort((a, b) => b.updated - a.updated)
+      .filter((c) => !seen.has(c.name.toLowerCase()) && seen.add(c.name.toLowerCase()))
+      .map(({ name, level, className, league, updated }) => ({ name, level, className, league, updated }));
+    return { ok: true, list };
+  } catch (err) {
+    return { ok: false, code: err instanceof FollowError ? err.code : 'network' };
+  }
+}
+
 /**
  * opts: account, name, newerThan (ms: what the app already has; 0 = always), silent (never opens the site's check).
  * → { ok, xmlPath, meta, url, updated, league } or { ok: false, code }.
@@ -81,4 +99,4 @@ async function syncCharacter(opts, deps) {
   }
 }
 
-Object.assign(exports, { accountSlug, cleanList, pickCharacter, syncCharacter, characterUrl });
+Object.assign(exports, { accountSlug, cleanList, pickCharacter, listCharacters, syncCharacter, characterUrl });

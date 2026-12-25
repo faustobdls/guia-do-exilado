@@ -16,7 +16,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'exilado-agent-'));
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 // --- poe.ninja sync ---
-const { accountSlug, pickCharacter, syncCharacter } = require(A + 'ninja-sync.cjs');
+const { accountSlug, listCharacters, pickCharacter, syncCharacter } = require(A + 'ninja-sync.cjs');
 const { FollowError } = require('../main/src/follow/follow-errors.cjs');
 same(['Fulano#1234', ' Fulano-1234 ', 'Fulano', 'a/b#1234', 'Fu lano#1234', '', null].map(accountSlug), ['Fulano-1234', 'Fulano-1234', '', '', '', '', ''], 'conta');
 const T1 = '2026-12-20T00:00:00Z';
@@ -54,18 +54,23 @@ same((await sync({}, { code: ' ' })).code, 'no-character', 'sem código do PoB')
 same((await sync({}, { code: 'ruim' })).code, 'invalid', 'código que não abre');
 same((await sync({}, { fail: new FollowError('blocked') })).code, 'blocked', 'verificação do site');
 same((await sync({}, { fail: new Error('x') })).code, 'network', 'erro qualquer');
+same((await listCharacters({ account: 'Fulano#1234', silent: true }, site())).list.map((c) => [c.name, c.league]), [['Arqueira', 'Nova'], ['Bruxa', 'Nova']], 'seletor: um de cada nome, o mais novo');
+same([(await listCharacters({ account: 'x' }, site())).code, (await listCharacters({ account: 'Fulano#1234' }, site({ list: 404 }))).code], ['account', 'no-account'], 'seletor: conta errada');
 
 installTsHarness({ virtual: {}, only: {} });
-const { knownSince, age } = await import('../renderer/src/web/agent/character-sync.ts');
+const { knownSince, age, bestPick, mentioned } = await import('../renderer/src/web/agent/character-sync.ts');
 const ninja = { profileId: 'character', pastedAt: 900, sourceUrl: 'https://poe.ninja/poe2/profile/F-1/nova/character/Arqueira', ninjaUpdated: 500 };
 same([knownSince(ninja, 'arqueira'), knownSince(ninja, 'Bruxa'), knownSince({ ...ninja, sourceUrl: '' }, 'Bruxa'), knownSince(null, 'x'), knownSince({ ...ninja, profileId: '' }, 'x')], [500, 0, 900, 0, 0], 'colado à mão só perde para algo mais novo');
+const three = [{ name: 'Arqueira' }, { name: 'Bruxa' }];
+same([bestPick(three, 'bruxa', 'Arqueira'), bestPick(three, '', 'bruxa'), bestPick(three, '', 'Outra'), bestPick(three, 'Outra', 'Bruxa'), bestPick([], '', '')], ['Bruxa', 'Bruxa', 'Arqueira', '', ''], 'seletor: abre no personagem citado, senão no que está jogando');
+same([mentioned(three, 'Qual a arma da bruxa?'), mentioned(three, 'Bruxaria?'), mentioned(three, '')], ['Bruxa', '', ''], 'seletor: nome na pergunta');
 const H = 3_600_000;
 same([0, 3, 47, 48, 80].map((h) => age(0, h * H)).map((a) => a.unit + a.n), ['now0', 'h3', 'h47', 'd2', 'd3'], 'idade dos dados');
 
 // --- tools ---
-const { createTools } = require(A + 'tools.cjs');
+const { createTools, TOOL_NAMES } = require(A + 'tools.cjs');
 const stage = { title: '', items: [{ slot: 'ring1', name: 'Loath Nail', base: 'Ruby Ring', rarity: 'rare', mods: ['+30 to maximum Life'] }], groups: [{ enabled: true, gems: [{ name: 'Ice Shot', level: 20, support: false }] }], tree: { nodes: [1, 2] }, notes: '' };
-const config = { price: { league: 'Nova' }, pob: { pobPath: 'P' }, follow: { activeId: 'b1' }, character: { ascendancy: 'Deadeye', level: 90, pastedAt: 1, ninjaUpdated: 1000 } };
+const config = { price: { league: 'Nova' }, pob: { pobPath: 'P' }, follow: { activeId: 'b1' }, character: { sourceUrl: 'https://poe.ninja/poe2/profile/F-1/nova/character/Arqu%C3%A9ira', ascendancy: 'Deadeye', level: 90, pastedAt: 1, ninjaUpdated: 1000 } };
 const asked = [];
 let profile = { xmlPath: 'c.xml', context: 'MAP' };
 const META = { slots: [{ slot_name: 'Ring 1', supported: true, equipped: { title: 'Loath Nail' } }, { slot_name: 'X', supported: false }], default_weights: [{ stat: 'FullDPS', weightMult: 1 }] };
@@ -93,7 +98,9 @@ const call = async (name, args) => {
   return r.isError ? r.text : JSON.parse(r.text);
 };
 ok(tools.list().every((t) => t.description && t.inputSchema.type === 'object' && t.annotations.readOnlyHint === true), 'toda ferramenta só lê e tem descrição');
+same(tools.names(), TOOL_NAMES, 'nomes das ferramentas');
 const me = await call('get_character');
+same(me.name, 'Arquéira', 'nome do personagem');
 same([me.class, me.league, me.items[0].name, me.skills[0][0].name, me.passive_points, me.playing_now.level], ['Deadeye', 'Nova', 'Loath Nail', 'Ice Shot', 2, 91], 'personagem');
 same([(await call('get_stats', { context: 'BOSS' })).dps, asked.at(-1).context], [1235, 'BOSS'], 'números do PoB2');
 same((await call('get_stats')).main_skill, 'Ice Shot', 'skill principal');
@@ -114,7 +121,16 @@ ok(/No build/.test(await call('get_build', { id: '../config' })), 'id que não e
 same((await tools.call('rm', {})).isError, true, 'ferramenta que não existe');
 profile = null;
 ok(/no character/.test(await call('get_stats')) && /no character/.test(await call('get_character')), 'sem personagem: diz o que fazer');
+const picks = [];
+deps.pickCharacter = (name) => (picks.push(name), true);
+ok(/right here in the chat/.test(await call('get_character')) && /right here in the chat/.test(await call('get_stats')), 'no chat: abre o seletor e manda parar');
 profile = { xmlPath: 'c.xml' };
+await call('choose_character', { name: 'ContagiGante' });
+same((await call('get_character', { name: 'Outra' })).items, undefined, 'outro personagem: não responde com o equipamento errado');
+same((await call('get_character', { name: 'arquéira' })).items.length, 1, 'mesmo personagem: responde');
+same(picks, ['', '', 'ContagiGante', 'Outra'], 'seletor já no personagem citado');
+delete deps.pickCharacter;
+ok(/Meu personagem/.test(await call('choose_character')), 'fora do chat: diz aonde ir');
 
 // --- MCP server ---
 const { McpServer } = require(A + 'mcp-server.cjs');
@@ -274,7 +290,8 @@ const { AntigravityProvider, SETTINGS } = require(A + 'providers/antigravity.cjs
   same([(await p.status()).signedIn, await p.signIn(500)], [true, true], 'agy: login');
   same(JSON.parse(SETTINGS).permissions, { allow: ['mcp(guia/*)'], deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] }, 'agy: só as ferramentas do jogo');
   lines = [
-    { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_info: { name: 'get_stats' } } },
+    { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_info: { name: 'read_file', parameters: { Path: 'x' } } } },
+    { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_info: { name: 'call_mcp_tool', parameters: { ServerName: 'guia', ToolName: 'get_stats' } } } },
     { event: 'step_update', step_update: { step_type: 'agent_response', step_index: 2, text_delta: 'Oi' } },
     { event: 'result', result: { status: 'SUCCESS', conversation_id: 'c1', response: 'Oi' } },
   ];
@@ -326,7 +343,56 @@ const { installLines, openInstaller, INSTALLERS } = require(A + 'providers/conso
   const files = fs.readdirSync(path.join(dir, 'work')).map((f) => fs.readFileSync(path.join(dir, 'work', f), 'utf8')).join();
   ok(!runs.some((r) => r.args.join(' ').includes('Cia')) && !files.includes('Cia') && !files.includes('segredo') && !MCP.includes('segredo'), 'claude: nada do computador vira comando, nem a chave vai para o disco');
   ok(/--tools ""/.test(OPEN.join()) && /--strict-mcp-config/.test(OPEN.join()) && LOGIN.length, 'claude: só as ferramentas do jogo');
-  ok(!p.send, 'claude: sem chat dentro do app (falta o aceite da Anthropic)');
+  const ipc = fs.readFileSync(new URL('../main/src/agent/agent-ipc.cjs', import.meta.url), 'utf8');
+  ok(/claude: \{ Class: ClaudeProvider, chat: !app\.isPackaged \}/.test(ipc), 'claude: chat dentro do app só no protótipo local, nunca no instalador (falta o aceite da Anthropic)');
+  {
+    const ID = '0a1b2c3d-0000-4000-8000-00000000000a';
+    const chats = [];
+    let lines = [];
+    const q = new ClaudeProvider({
+      dir: path.join(tmp, 'claude-chat'),
+      mcp,
+      env: { SystemRoot: 'C:\\Windows', ANTHROPIC_API_KEY: 'k' },
+      spawnFn: (exe, args, opts) => {
+        if (/taskkill/.test(exe)) {
+          chats.at(-1).c.kill();
+          return new EventEmitter();
+        }
+        const c = fakeChild();
+        c.pid = 7;
+        const chat = { args: args.join(' '), opts, c, said: '' };
+        chats.push(chat);
+        c.stdin.on('data', (d) => (chat.said += d));
+        if (lines) setImmediate(() => (lines.forEach((l) => c.stdout.write(JSON.stringify(l) + '\n')), c.kill()));
+        return c;
+      },
+    });
+    q.exe = 'C:\\claude.cmd';
+    const se = (event) => ({ type: 'stream_event', event });
+    lines = [
+      se({ type: 'message_start', message: { id: 'm1' } }),
+      se({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', name: 'mcp__guia__get_stats' } }),
+      se({ type: 'message_start', message: { id: 'm2' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'NÃO' } }),
+      se({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Oi' } }),
+      { type: 'result', is_error: false, session_id: ID, result: 'Oi' },
+    ];
+    const events = [];
+    same([await q.send('" & calc.exe', (e) => events.push(e)), events], [{ ok: true }, [{ type: 'tool', name: 'get_stats' }, { type: 'text', text: 'Oi', part: 'm2:1' }]], 'claude: resposta');
+    const first = chats[0];
+    same([first.said, first.args.includes('calc'), first.opts.env.ANTHROPIC_API_KEY], ['" & calc.exe', false, undefined], 'claude: mensagem nunca vira comando, e a chave da API não é usada');
+    ok(/--tools ""/.test(first.args) && !/--resume/.test(first.args), 'claude: conversa nova, só com as ferramentas do jogo');
+    await q.send('mais', () => {});
+    same([/--resume %GUIA_CLAUDE_SESSION%/.test(chats[1].args), chats[1].opts.env.GUIA_CLAUDE_SESSION], [true, ID], 'claude: continua a conversa');
+    q.reset();
+    lines = [{ type: 'result', is_error: true, session_id: 'x & calc', result: 'limite' }];
+    same([await q.send('x', () => {}), q.session], [{ ok: false, code: 'provider', message: 'limite' }, ''], 'claude: falha com o motivo, e id estranho não vale');
+    lines = null;
+    const going = q.send('x', () => {});
+    await tick();
+    q.stop();
+    same(await going, { ok: true, stopped: true }, 'claude: parar');
+  }
   p.close();
   same(await p.signIn(2000), false, 'claude: fechar o app encerra a espera');
 
@@ -361,6 +427,10 @@ m = withEvent(m, { type: 'text', text: 'um', part: '1' }, '');
 m = withEvent(m, { type: 'text', text: ' dois', part: '1' }, '1');
 m = withEvent(m, { type: 'text', text: 'três', part: '2' }, '1');
 same([m.text, m.tools], ['um dois\n\ntrês', ['a']], 'texto da resposta');
+m = withEvent(withEvent(m, { type: 'pick-character', name: 'X' }, ''), { type: 'pick-character', name: '' }, '');
+same(m.pick, { name: 'X' }, 'seletor na resposta');
+const boldParts = new Function('text', /export function boldParts[^{]*\{ text: string; bold: boolean \}\[\] \{([\s\S]*?)\n\}/.exec(service)[1]);
+same(boldParts('a **b** c 2**3'), [{ text: 'a ', bold: false }, { text: 'b', bold: true }, { text: ' c 2**3', bold: false }], 'negrito');
 const defaults = fs.readFileSync(new URL('../renderer/src/web/background/config.service.ts', import.meta.url), 'utf8');
 ok(/agent: \{ enabled: false, provider: 'codex', sync: false, account: '' \}/.test(defaults), 'tudo desligado por padrão');
 

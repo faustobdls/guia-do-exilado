@@ -232,6 +232,7 @@ contextBridge.exposeInMainWorld('exilado', {
     newChat: () => ipcRenderer.send('agent:new-chat'),
     install: () => ipcRenderer.invoke('agent:install'),
     openWindow: () => ipcRenderer.invoke('agent:open-window'),
+    characters: (opts) => ipcRenderer.invoke('agent:characters', opts),
     sync: (opts) => ipcRenderer.invoke('agent:sync', opts),
   },
 

@@ -1165,11 +1165,20 @@ export type AgentErrorCode = 'off' | 'no-chat' | 'not-installed' | 'provider' | 
 // stopped = the player stopped the answer; message = what the program said, in its own words.
 export type AgentReply = { ok: true; stopped?: boolean } | { ok: false; code: AgentErrorCode; message?: string };
 // part = which text of the answer it belongs to: a new one starts a new paragraph.
-export type AgentEvent = { type: 'text'; text: string; part: string } | { type: 'tool'; name: string };
+export type AgentEvent = { type: 'text'; text: string; part: string } | { type: 'tool'; name: string } | { type: 'pick-character'; name: string };
 export type AgentSyncCode = 'off' | 'busy' | 'account' | 'name' | 'no-account' | 'no-character' | 'same' | 'blocked' | 'network' | 'cancelled' | 'not-found' | 'invalid';
 export type AgentSyncResult =
   | { ok: true; xmlPath: string; meta: { level: number | null; className: string; ascendancy: string }; url: string; league: string; updated: number }
   | { ok: false; code: AgentSyncCode };
+
+export interface AgentCharacter {
+  name: string;
+  level: number | null;
+  className: string;
+  league: string;
+  updated: number;
+}
+export type AgentCharactersResult = { ok: true; list: AgentCharacter[] } | { ok: false; code: AgentSyncCode };
 
 export interface ExiladoAgentApi {
   state(): Promise<AgentState>;
@@ -1184,6 +1193,8 @@ export interface ExiladoAgentApi {
   // Opens the maker's official installer in its own window; the app does not wait for it.
   install(): Promise<AgentReply>;
   openWindow(): Promise<AgentReply>;
+  // The account's characters on poe.ninja, the last updated first.
+  characters(opts: { account: string; silent: boolean }): Promise<AgentCharactersResult>;
   // Character from poe.ninja. newerThan (ms): only when the site has something newer; silent: never opens the site's check.
   sync(opts: { name: string; newerThan: number; silent: boolean }): Promise<AgentSyncResult>;
 }

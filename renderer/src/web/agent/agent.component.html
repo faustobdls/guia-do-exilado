@@ -10,7 +10,10 @@
       @if (ready()) {
         <div class="acts">
           <button type="button" class="btn small" [disabled]="agent.answering() || !agent.messages().length" (click)="agent.newChat()"><app-icon name="plus" [size]="15" /> {{ 'agent.newChat' | t }}</button>
-          <button type="button" class="btn ghost small" [disabled]="agent.answering()" (click)="agent.signOut()"><app-icon name="logout" [size]="15" /> {{ 'agent.signOut' | t }}</button>
+          <!-- Claude Code is the player's own: signing out here would sign it out everywhere. -->
+          @if (provider() !== 'claude') {
+            <button type="button" class="btn ghost small" [disabled]="agent.answering()" (click)="agent.signOut()"><app-icon name="logout" [size]="15" /> {{ 'agent.signOut' | t }}</button>
+          }
         </div>
       }
     }
@@ -22,7 +25,7 @@
       <a class="btn primary" routerLink="/configuracoes" [queryParams]="{ s: 'agent' }">{{ 'agent.openSettings' | t }}</a>
     </section>
   } @else {
-    @if (!character.active()) {
+    @if (!character.active() && !agent.messages().length) {
       <p class="note"><app-icon name="info" [size]="16" /> <span>{{ 'agent.noCharacter' | t }} <a routerLink="/meu-personagem">{{ 'nav.myCharacter' | t }}</a></span></p>
     }
     @if (agent.error()) {
@@ -47,9 +50,12 @@
               <p class="used"><app-icon name="hammer" [size]="13" /> {{ toolNames(m.tools) }}</p>
             }
             @if (m.text) {
-              <div class="text">{{ m.text }}</div>
+              <div class="text">@for (p of boldParts(m.text); track $index) {@if (p.bold) {<b>{{ p.text }}</b>} @else {<span>{{ p.text }}</span>}}</div>
             } @else if (last && agent.answering()) {
               <p class="wait"><span class="spin"></span> {{ 'agent.thinking' | t }}</p>
+            }
+            @if (m.pick && last && !agent.answering()) {
+              <app-character-picker [wanted]="m.pick.name" [question]="agent.lastAsked()" (done)="characterReady($event)" />
             }
             @if (m.stopped) {
               <p class="used">{{ 'agent.stopped' | t }}</p>
@@ -69,7 +75,7 @@
           <button type="submit" class="btn primary" [disabled]="!draft().trim()">{{ 'agent.send' | t }}</button>
         }
       </form>
-      <p class="foot">{{ 'agent.foot' | t }}</p>
+      <p class="foot">{{ 'agent.foot' | t }} @if (provider() === 'claude') {<span>{{ 'agent.prototype' | t }}</span>}</p>
     } @else {
       <section class="card first">
         <h3>{{ 'agent.provider.' + provider() | t }}</h3>

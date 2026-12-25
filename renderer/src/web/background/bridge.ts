@@ -246,6 +246,7 @@ function browserFallback(): ExiladoBridge {
       newChat: () => {},
       install: async () => ({ ok: false, code: 'provider' }),
       openWindow: async () => ({ ok: false, code: 'not-installed' }),
+      characters: async () => ({ ok: false, code: 'network' }),
       sync: async () => ({ ok: false, code: 'network' }),
     },
 

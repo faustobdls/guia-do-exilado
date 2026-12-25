@@ -29,3 +29,16 @@ export function age(at: number, now: number): { unit: 'now' | 'h' | 'd'; n: numb
   if (hours < 1) return { unit: 'now', n: 0 };
   return hours < 48 ? { unit: 'h', n: hours } : { unit: 'd', n: Math.floor(hours / 24) };
 }
+
+/** Name of the list written in the player's question, for when the model did not pass it on; the longest one wins. */
+export function mentioned(list: readonly { name: string }[], question: string): string {
+  const words = new Set(question.toLowerCase().split(/[^\p{L}\p{N}_]+/u));
+  return list.filter((c) => words.has(c.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0]?.name ?? '';
+}
+
+/** Character the picker opens on: the one mentioned, else the one being played, else the last updated ('' = the wanted one is not there). */
+export function bestPick(list: readonly { name: string }[], wanted: string, playing: string): string {
+  const find = (name: string) => list.find((c) => c.name.toLowerCase() === name.trim().toLowerCase())?.name;
+  if (wanted) return find(wanted) ?? '';
+  return (playing && find(playing)) || (list[0]?.name ?? '');
+}

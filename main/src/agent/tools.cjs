@@ -8,7 +8,23 @@ const MAX_NOTES = 1500;
 const PRICE_TYPES = ['Currency', 'Fragments', 'Runes', 'SoulCores', 'Essences', 'Idols', 'UncutGems', 'LineageSupportGems', 'Abyss', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium'];
 const UNIQUE_TYPES = ['UniqueWeapons', 'UniqueArmours', 'UniqueAccessories', 'UniqueFlasks', 'UniqueCharms', 'UniqueJewels'];
 
+const TOOL_NAMES = ['get_character', 'get_stats', 'test_item', 'list_upgrade_slots', 'find_upgrades', 'get_price', 'list_builds', 'get_build', 'choose_character'];
+
 class ToolError extends Error {}
+
+const PICKER_OPEN =
+  'The app is now showing the player, right here in the chat, a card to pick the character and sync it. Stop: call no other tool and do not send them to another screen. Answer with one short sentence asking them to pick it in the card. When they do, a message arrives and you go on with what they asked.';
+const NO_CHARACTER = 'There is no character yet. Ask the player to open Meu personagem and sync it with poe.ninja or paste a Path of Building code.';
+
+// The poe.ninja address is the only place that keeps the character's name.
+function nameOf(character) {
+  const m = /^https:\/\/poe\.ninja\/poe2\/profile\/.*\/character\/([^/]+)$/.exec(character?.sourceUrl ?? '');
+  try {
+    return m ? decodeURIComponent(m[1]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const str = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const round = (n, digits = 0) => (typeof n === 'number' && Number.isFinite(n) ? Number(n.toFixed(digits)) : null);
@@ -80,13 +96,16 @@ const listingView = (i) => ({
 
 /**
  * deps: config(), log() → { character, level }, characterStage(), upgraderProfile(config), loadBuilds(), appBuilds(),
- * pob (PobWorker), searchUpgrades(opts), trade (TradeClient).
+ * pob (PobWorker), searchUpgrades(opts), trade (TradeClient), pickCharacter(name) → true when the chat shows the picker.
  */
 function createTools(deps) {
+  // No character: the player picks it in the chat; without a chat (Claude's own window) they are told where to go.
+  const noCharacter = (name = '') => new ToolError(deps.pickCharacter?.(name) ? PICKER_OPEN : NO_CHARACTER);
+
   function buildOpts() {
     const config = deps.config();
     const p = deps.upgraderProfile(config);
-    if (!p) throw new ToolError('There is no character yet. Ask the player to open Meu personagem and sync it with poe.ninja or paste a Path of Building code.');
+    if (!p) throw noCharacter();
     return {
       buildPath: p.xmlPath,
       pobPath: config.pob?.pobPath || '',
@@ -117,15 +136,20 @@ function createTools(deps) {
   const tools = [
     {
       name: 'get_character',
-      description: "The player's own character as last read by the app: class, level, equipped items with their mods, skills with supports, and how old the data is. Call this first in any question about the player's gear or build.",
-      schema: {},
-      async run() {
+      description: "The player's own character as last read by the app: name (when known), class, level, equipped items with their mods, skills with supports, and how old the data is. playing_now is the character in the game, which may be another one. Call this first in any question about the player's gear or build.",
+      schema: { name: { type: 'string', description: 'Only when the player mentioned a character by name: that name.' } },
+      async run({ name }) {
+        const wanted = str(name, 60);
         const config = deps.config();
         const stage = await deps.characterStage();
-        if (!stage) throw new ToolError('There is no character yet. Ask the player to open Meu personagem and sync it with poe.ninja or paste a Path of Building code.');
+        if (!stage) throw noCharacter(wanted);
+        // Another character than the one asked for: never answered with the wrong gear.
+        const known = nameOf(config.character);
+        if (wanted && known && wanted.toLowerCase() !== known.toLowerCase() && deps.pickCharacter?.(wanted)) return { loaded_character: known, picker: PICKER_OPEN };
         const c = config.character ?? {};
         const live = deps.log();
         return {
+          name: nameOf(c),
           class: c.ascendancy || c.className,
           level_in_data: c.level,
           data_updated_at: new Date(c.ninjaUpdated || c.pastedAt || 0).toISOString(),
@@ -249,6 +273,16 @@ function createTools(deps) {
     },
   ];
 
+  tools.push({
+    name: 'choose_character',
+    description: "Shows the player a card in the chat to pick and sync another of their characters. Use it when they talk about a character that is not the one get_character returns, or when it is not clear which one they mean.",
+    schema: { name: { type: 'string', description: 'Character the player mentioned, if any.' } },
+    async run({ name }) {
+      if (!deps.pickCharacter?.(str(name, 60))) throw new ToolError('The picker only opens in the chat of the app. Ask the player to sync the character in Meu personagem.');
+      return { picker: PICKER_OPEN };
+    },
+  });
+
   const byName = new Map(tools.map((t) => [t.name, t]));
   return {
     list: () =>
@@ -276,4 +310,4 @@ function createTools(deps) {
   };
 }
 
-Object.assign(exports, { createTools, PRICE_TYPES, UNIQUE_TYPES });
+Object.assign(exports, { createTools, TOOL_NAMES, PRICE_TYPES, UNIQUE_TYPES });

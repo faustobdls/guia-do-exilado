@@ -7,7 +7,8 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { CharacterService } from '../my-character/character.service';
 import { BusyDirective } from '../ui/busy.directive';
 import { IconComponent } from '../ui/icon.component';
-import { AGENT_PROVIDERS, AgentService } from './agent.service';
+import { CharacterPickerComponent } from './character-picker.component';
+import { AGENT_PROVIDERS, AgentService, boldParts } from './agent.service';
 
 // Official pages to get each program.
 const INSTALL_URL = {
@@ -19,7 +20,7 @@ const STARTERS = ['agent.start.gear', 'agent.start.item', 'agent.start.budget', 
 
 @Component({
   selector: 'app-agent',
-  imports: [TPipe, FormsModule, RouterLink, IconComponent, BusyDirective],
+  imports: [TPipe, FormsModule, RouterLink, IconComponent, BusyDirective, CharacterPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:focus)': 'onFocus()' },
   templateUrl: './agent.component.html',
@@ -35,6 +36,7 @@ export class AgentComponent {
 
   protected readonly providers = AGENT_PROVIDERS;
   protected readonly starters = STARTERS;
+  protected readonly boldParts = boldParts;
   protected readonly draft = signal('');
   protected readonly provider = computed(() => this.agent.config().provider);
   protected readonly ready = computed(() => !!this.agent.state()?.chat && this.agent.state()!.signedIn);
@@ -78,6 +80,10 @@ export class AgentComponent {
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
     ev.preventDefault();
     this.send();
+  }
+
+  protected characterReady(name: string): void {
+    void this.agent.picked(this.i18n.t(name ? 'agent.pick.ready' : 'agent.pick.readyCode', { name }));
   }
 
   protected send(): void {

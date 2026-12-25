@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { INSTRUCTIONS } = require('../prompt.cjs');
+const { TOOL_NAMES } = require('../tools.cjs');
 
 const DENIED = ['command', 'read_file', 'write_file', 'read_url', 'execute_url'];
 const SETTINGS = JSON.stringify({ permissions: { allow: ['mcp(guia/*)'], deny: DENIED.map((a) => `${a}(*)`) } });
@@ -14,6 +15,9 @@ function runArgs(text, conversation) {
   // --prompt=… in one piece: a message that starts with "-" must not become a flag.
   return [`--prompt=${text}`, '--output-format', 'stream-json', '--settings', SETTINGS, ...(conversation ? ['--conversation', conversation] : [])];
 }
+
+// The CLI runs every server tool through one of its own; only the game ones are worth telling (the others were denied).
+const gameTool = (info) => [info?.name, ...Object.values(info?.parameters ?? {})].find((v) => TOOL_NAMES.includes(v)) ?? '';
 
 class AntigravityProvider {
   constructor({ dir, mcp, dlog = () => {}, spawnFn = spawn, env = process.env }) {
@@ -96,7 +100,10 @@ class AntigravityProvider {
       if (step?.step_type === 'agent_response' && step.text_delta) {
         wrote = true;
         emit({ type: 'text', text: String(step.text_delta), part: String(step.step_index ?? '') });
-      } else if (step?.step_type === 'tool' && step.state === 'ACTIVE') emit({ type: 'tool', name: String(step.tool_info?.name ?? step.tool_name ?? '') });
+      } else if (step?.step_type === 'tool' && step.state === 'ACTIVE') {
+        const name = gameTool(step.tool_info);
+        if (name) emit({ type: 'tool', name });
+      }
       if (ev.result) outcome = ev.result;
     };
     child.stdout.setEncoding('utf8');

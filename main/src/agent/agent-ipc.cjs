@@ -18,7 +18,8 @@ const { ClaudeProvider } = require('./providers/claude.cjs');
 const { openInstaller } = require('./providers/console.cjs');
 
 // chat = answers inside the app; the others open in the program's own window.
-const PROVIDERS = { codex: { Class: CodexProvider, chat: true }, antigravity: { Class: AntigravityProvider, chat: true }, claude: { Class: ClaudeProvider, chat: false } };
+// Claude's chat waits for Anthropic's approval: only from the source, for the prototype that goes with the request. Never packaged.
+const PROVIDERS = { codex: { Class: CodexProvider, chat: true }, antigravity: { Class: AntigravityProvider, chat: true }, claude: { Class: ClaudeProvider, chat: !app.isPackaged } };
 const IDS = Object.keys(PROVIDERS);
 const MAX_MESSAGE = 12_000;
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
@@ -58,6 +59,12 @@ function mcp() {
       pob: shared.pobWorker,
       searchUpgrades: (o) => require('../pob/pob-ipc.cjs').searchUpgrades(o),
       trade: shared.trade,
+      // Only while an answer is being written in the chat: Claude's own window has no picker.
+      pickCharacter: (name) => {
+        if (!answering) return false;
+        overlays.send(shared.mainWin, 'agent:event', { type: 'pick-character', name });
+        return true;
+      },
     }),
   });
   return server.start();
@@ -129,7 +136,8 @@ async function install() {
 }
 
 async function sync(opts) {
-  if (settings().sync !== true) return refuse('off');
+  // A click of the player works even with the automatic sync off.
+  if (settings().sync !== true && opts?.silent === true) return refuse('off');
   if (syncing) return refuse('busy');
   syncing = true;
   try {
@@ -144,6 +152,11 @@ async function sync(opts) {
   } finally {
     syncing = false;
   }
+}
+
+function characters(opts) {
+  if (!enabled()) return refuse('off');
+  return require('./ninja-sync.cjs').listCharacters({ account: opts?.account, silent: opts?.silent === true }, { pageFetch: require('../follow/page-window.cjs').pageFetch });
 }
 
 function closeAll() {
@@ -169,6 +182,7 @@ function registerAgentIpc() {
   ipcMain.on('agent:new-chat', () => running.get(chosen())?.reset?.());
   ipcMain.handle('agent:install', () => install());
   ipcMain.handle('agent:open-window', () => withProvider(async (p) => (p.open && (await p.open()) ? { ok: true } : refuse('provider'))));
+  ipcMain.handle('agent:characters', (_e, opts) => characters(opts && typeof opts === 'object' ? opts : {}));
   ipcMain.handle('agent:sync', (_e, opts) => sync(opts && typeof opts === 'object' ? opts : {}));
 }
 
