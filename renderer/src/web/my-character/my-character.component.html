@@ -26,7 +26,7 @@
             @if (classLine() || levelText()) {
               <small>{{ classLine() }}@if (classLine() && levelText()) { · }<b>{{ levelText() }}</b></small>
             }
-            <small>{{ 'character.pastedAt' | t: { date: pastedDate() } }}</small>
+            <small>{{ character.ninjaAge() || ('character.pastedAt' | t: { date: pastedDate() }) }}</small>
           </div>
         </div>
         @if (character.stale(); as st) {
@@ -132,8 +132,20 @@
             <button type="button" class="btn" (click)="confirmRemove.set(false)">{{ 'character.keep' | t }}</button>
           </div>
         } @else {
-          @if (!pasting()) {
+          @if (!pasting() && !sync.on()) {
             <p class="tip">{{ 'character.side.tip' | t }}</p>
+          }
+          @if (sync.on()) {
+            <div class="go">
+              <button type="button" class="btn" [disabled]="sync.busy() || pob.busy() || !sync.name()" [attr.aria-busy]="sync.busy() || null" [title]="'character.sync.hint' | t" (click)="sync.sync()">
+                <app-icon name="reset" [size]="15" /> {{ (sync.busy() ? 'character.sync.busy' : 'character.sync') | t }}
+              </button>
+            </div>
+            @if (!sync.name()) {
+              <p class="tip">{{ 'character.sync.noName' | t }}</p>
+            } @else if (sync.result() && sync.result() !== 'same') {
+              <p class="tip" role="status">{{ 'character.sync.err.' + sync.result() | t: { name: sync.name() } }}</p>
+            }
           }
           <div class="go">
             <button type="button" class="btn" [attr.aria-expanded]="pasting()" aria-controls="char-paste" (click)="togglePaste()">
@@ -147,6 +159,18 @@
       } @else {
         <div class="bx-h"><h3>{{ 'character.paste' | t }}</h3></div>
         <p class="intro">{{ 'character.intro' | t }}</p>
+        @if (sync.on()) {
+          <div class="go">
+            <button type="button" class="btn" [disabled]="sync.busy() || pob.busy() || !sync.name()" [attr.aria-busy]="sync.busy() || null" [title]="'character.sync.hint' | t" (click)="sync.sync()">
+              <app-icon name="reset" [size]="15" /> {{ (sync.busy() ? 'character.sync.busy' : 'character.sync') | t }}
+            </button>
+          </div>
+          @if (!sync.name()) {
+            <p class="tip">{{ 'character.sync.noName' | t }}</p>
+          } @else if (sync.result() && sync.result() !== 'same') {
+            <p class="tip" role="status">{{ 'character.sync.err.' + sync.result() | t: { name: sync.name() } }}</p>
+          }
+        }
         <app-character-paste />
       }
     </section>

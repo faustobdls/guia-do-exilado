@@ -49,6 +49,7 @@ const MAIN_WINDOW_ONLY = new Set([
   'trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports', 'sessions:reveal',
   'lootfilter:apply', 'lootfilter:fetch-update', 'anoints:search',
   'services:login', 'services:logout', 'services:request', 'services:reminder-dismiss', 'services:reminder-rate', 'update:install',
+  'agent:state', 'agent:sign-in', 'agent:sign-out', 'agent:send', 'agent:stop', 'agent:new-chat', 'agent:open-window', 'agent:sync',
 ]);
 
 // IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window.
@@ -108,7 +109,22 @@ function cleanTradeRequests(v, prev) {
   return { ...(isObj(v) ? v : {}), ...flags, ...texts };
 }
 
+// Agent: which program of the player runs, so only a known name; the account goes into an address.
+const AGENT_PROVIDERS = ['codex', 'antigravity', 'claude'];
+function cleanAgent(v) {
+  const a = isObj(v) ? v : {};
+  return {
+    enabled: a.enabled === true,
+    provider: AGENT_PROVIDERS.includes(a.provider) ? a.provider : AGENT_PROVIDERS[0],
+    sync: a.sync === true,
+    account: typeof a.account === 'string' ? a.account.trim().slice(0, 80) : '',
+  };
+}
+
 function cleanFields(out, before) {
+  // --- slot: agent ---
+  if (out.agent !== undefined) out.agent = cleanAgent(out.agent);
+
   // Log file: only a Client.txt (the picker and the auto-detection only find those).
   if (out.log !== undefined) {
     if (!isObj(out.log)) out.log = before.log;

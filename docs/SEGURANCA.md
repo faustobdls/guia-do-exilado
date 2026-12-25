@@ -37,6 +37,10 @@ Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
 
 ## Internet
 
+- **O agente de IA** (experimental, só se você ligar em Configurações → Agente): suas perguntas, seu personagem, suas builds salvas
+  e os itens pesquisados vão para a empresa que você escolher. O login é feito na página oficial e fica com o programa dela; o app não
+  vê a senha. O agente só lê e calcula: não envia nada ao jogo e não compra nada.
+- **A sincronização com o poe.ninja** (só se você ligar): o nome da sua conta vai para o site, para buscar o personagem.
 - O preço vem do site de trade oficial e do poe.ninja. O app respeita o limite de buscas do site e para de buscar
   quando o site pede para esperar.
 - O login no site de trade é opcional e feito na página oficial. O app não vê sua senha e não faz nada na sua
@@ -96,6 +100,10 @@ Always from a key press or click of yours, only with PoE2 focused:
 
 ## Internet
 
+- **The AI agent** (experimental, only if you turn it on in Settings → Agent): your questions, your character, your saved builds and
+  the items searched go to the company you pick. You sign in on the official page and its program keeps the login; the app does not see
+  the password. The agent only reads and calculates: it sends nothing to the game and buys nothing.
+- **The poe.ninja sync** (only if you turn it on): your account name goes to the site, to find the character.
 - Prices come from the official trade site and poe.ninja. The app respects the site's search limits and stops
   searching when the site asks it to wait.
 - Signing in to the trade site is optional and done on the official page. The app never sees your password and does

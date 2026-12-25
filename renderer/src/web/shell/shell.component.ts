@@ -7,6 +7,7 @@ import { ConfigService } from '../background/config.service';
 import { PobService } from '../background/pob.service';
 import { HudSyncService } from '../leveling/hud-sync.service';
 import { FollowService } from '../builds/follow/follow.service';
+import { CharacterSyncService } from '../agent/character-sync.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { LevelService } from '../leveling/level.service';
 import { LogWatcherService } from '../background/log-watcher.service';
@@ -80,7 +81,10 @@ export class ShellComponent {
 
   protected readonly castlesAttacked = computed(() => this.castles.mine().filter((c) => c.underAttack).length);
 
-  protected readonly groups = NAV_GROUPS;
+  protected readonly groups = computed(() => {
+    const agent = !!this.cfgSvc.config().agent?.enabled;
+    return agent ? NAV_GROUPS : NAV_GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => !l.agent) }));
+  });
   protected readonly CASTLES = CASTLES;
   protected readonly SERVICES = SERVICES;
   private readonly url = toSignal(
@@ -120,6 +124,7 @@ export class ShellComponent {
     inject(MotionService).start();
     inject(HudSyncService).init();
     inject(FollowService).init();
+    inject(CharacterSyncService).init();
     this.lootfilterNotice.init();
     this.castles.init();
     this.vouches.init();

@@ -3,6 +3,7 @@ import { ConfigService } from '../background/config.service';
 import { PobService } from '../background/pob.service';
 import { I18n } from '../i18n/i18n';
 import { LevelService } from '../leveling/level.service';
+import { age } from '../agent/character-sync';
 import { isStaleLevel } from './character-diff';
 
 // Shared by the My character page and the Upgrader bar.
@@ -15,6 +16,14 @@ export class CharacterService {
 
   readonly info = computed(() => this.cfg.config().character ?? null);
   readonly active = computed(() => !!this.pob.characterProfile());
+
+  // The character came from poe.ninja: how long ago the site read it, instead of the date it was pasted.
+  readonly ninjaAge = computed(() => {
+    const at = this.info()?.ninjaUpdated;
+    if (!at) return '';
+    const a = age(at, Date.now());
+    return this.i18n.t('character.sync.age.' + a.unit, { n: a.n });
+  });
 
   readonly pastedDate = computed(() => this.formatDate(this.info()?.pastedAt ?? 0));
 

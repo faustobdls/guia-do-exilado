@@ -122,6 +122,7 @@ function registerAppIpc() {
     const runesSwitched = prev?.rewardsScan?.remnant !== shared.config?.rewardsScan?.remnant;
     if (switched || runesSwitched || JSON.stringify(prev?.hotkeys) !== JSON.stringify(shared.config?.hotkeys) || prev?.itemInfo?.omnikey !== shared.config?.itemInfo?.omnikey) guarded('atalhos', () => hotkeys.registerHotkeys());
     guarded('área de transferência', () => clipboardWatch.startClipboardWatch());
+    guarded('agente', () => require('../agent/agent-ipc.cjs').onConfig(prev));
     const layoutChanged = (prev?.hud?.layout || 'panel') !== (shared.config?.hud?.layout || 'panel');
     if (layoutChanged || prev?.hud?.scale !== shared.config?.hud?.scale || JSON.stringify(prev?.hud?.sizes) !== JSON.stringify(shared.config?.hud?.sizes)) {
       for (const w of overlays.overlayWindows()) applyZoom(w);

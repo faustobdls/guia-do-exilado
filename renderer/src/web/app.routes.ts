@@ -73,6 +73,8 @@ export const routes: Routes = [
       { path: 'castelos', loadComponent: () => import('./castles/castles.component').then((m) => m.CastlesComponent) },
       // --- slot: vaal temple ---
       { path: 'templo', loadComponent: () => import('./vaal-temple/temple.component').then((m) => m.TempleComponent) },
+      // --- slot: agent ---
+      { path: 'agente', loadComponent: () => import('./agent/agent.component').then((m) => m.AgentComponent) },
       // --- slot: services ---
       { path: 'servicos', loadComponent: () => import('./services/services.component').then((m) => m.ServicesComponent) },
       {

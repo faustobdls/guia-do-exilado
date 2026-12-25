@@ -1,0 +1,101 @@
+<div class="page">
+  <header class="head">
+    <h2>{{ 'nav.agent' | t }} <span class="tag">{{ 'agent.experimental' | t }}</span></h2>
+    @if (agent.enabled()) {
+      <div class="seg" role="group" [attr.aria-label]="'agent.provider' | t">
+        @for (p of providers; track p) {
+          <button type="button" [class.on]="provider() === p" [attr.aria-pressed]="provider() === p" [disabled]="agent.answering() || agent.signingIn()" (click)="agent.pick(p)">{{ 'agent.provider.' + p | t }}</button>
+        }
+      </div>
+      @if (ready()) {
+        <div class="acts">
+          <button type="button" class="btn small" [disabled]="agent.answering() || !agent.messages().length" (click)="agent.newChat()"><app-icon name="plus" [size]="15" /> {{ 'agent.newChat' | t }}</button>
+          <button type="button" class="btn ghost small" [disabled]="agent.answering()" (click)="agent.signOut()"><app-icon name="logout" [size]="15" /> {{ 'agent.signOut' | t }}</button>
+        </div>
+      }
+    }
+  </header>
+
+  @if (!agent.enabled()) {
+    <section class="card first">
+      <p>{{ 'agent.off' | t }}</p>
+      <a class="btn primary" routerLink="/configuracoes" [queryParams]="{ s: 'agent' }">{{ 'agent.openSettings' | t }}</a>
+    </section>
+  } @else {
+    @if (!character.active()) {
+      <p class="note"><app-icon name="info" [size]="16" /> <span>{{ 'agent.noCharacter' | t }} <a routerLink="/meu-personagem">{{ 'nav.myCharacter' | t }}</a></span></p>
+    }
+    @if (agent.error()) {
+      <p class="note bad" role="alert"><app-icon name="info" [size]="16" /> {{ 'agent.err.' + agent.error() | t }}</p>
+    }
+
+    @if (ready()) {
+      <div class="chat" #list aria-live="polite">
+        @if (!agent.messages().length) {
+          <div class="hello">
+            <p>{{ 'agent.hello' | t }}</p>
+            <div class="starters">
+              @for (s of starters; track s) {
+                <button type="button" class="btn small" (click)="start(s)">{{ s | t }}</button>
+              }
+            </div>
+          </div>
+        }
+        @for (m of agent.messages(); track $index; let last = $last) {
+          <article class="msg" [class.mine]="m.who === 'player'">
+            @if (m.tools.length) {
+              <p class="used"><app-icon name="hammer" [size]="13" /> {{ toolNames(m.tools) }}</p>
+            }
+            @if (m.text) {
+              <div class="text">{{ m.text }}</div>
+            } @else if (last && agent.answering()) {
+              <p class="wait"><span class="spin"></span> {{ 'agent.thinking' | t }}</p>
+            }
+            @if (m.stopped) {
+              <p class="used">{{ 'agent.stopped' | t }}</p>
+            }
+            @if (m.error) {
+              <p class="fail" role="alert">{{ 'agent.err.' + m.error | t }} @if (m.detail) {<small>{{ m.detail }}</small>}</p>
+            }
+          </article>
+        }
+      </div>
+
+      <form class="ask" (submit)="$event.preventDefault(); send()">
+        <textarea #field name="ask" rows="3" [ngModel]="draft()" (ngModelChange)="draft.set($event)" (keydown)="key($event)" [placeholder]="'agent.ask' | t" [attr.aria-label]="'agent.ask' | t"></textarea>
+        @if (agent.answering()) {
+          <button type="button" class="btn" (click)="agent.stop()">{{ 'agent.stop' | t }}</button>
+        } @else {
+          <button type="submit" class="btn primary" [disabled]="!draft().trim()">{{ 'agent.send' | t }}</button>
+        }
+      </form>
+      <p class="foot">{{ 'agent.foot' | t }}</p>
+    } @else {
+      <section class="card first">
+        <h3>{{ 'agent.provider.' + provider() | t }}</h3>
+        @if (agent.checking() && !agent.state()) {
+          <p class="wait"><span class="spin"></span> {{ 'agent.checking' | t }}</p>
+        } @else if (agent.state(); as s) {
+          @if (!s.installed) {
+            <p>{{ 'agent.install.' + provider() | t }}</p>
+            <div class="acts">
+              <button type="button" class="btn primary" (click)="install()"><app-icon name="external" [size]="15" /> {{ 'agent.install' | t }}</button>
+              <button type="button" class="btn" [disabled]="agent.checking()" (click)="agent.refresh()"><app-icon name="reset" [size]="15" /> {{ 'agent.checkAgain' | t }}</button>
+            </div>
+          } @else if (s.failed) {
+            <p>{{ 'agent.failed' | t }}</p>
+            <button type="button" class="btn" [disabled]="agent.checking()" (click)="agent.refresh()"><app-icon name="reset" [size]="15" /> {{ 'agent.checkAgain' | t }}</button>
+          } @else if (!s.chat) {
+            <p>{{ 'agent.window' | t }}</p>
+            <button type="button" class="btn primary" (click)="agent.openWindow()"><app-icon name="external" [size]="15" /> {{ 'agent.window.open' | t }}</button>
+            <small>{{ 'agent.window.why' | t }}</small>
+          } @else {
+            <p>{{ (agent.signingIn() ? 'agent.signIn.wait' : 'agent.signIn.text') | t }}</p>
+            <button type="button" class="btn primary" [disabled]="agent.signingIn()" [appBusy]="agent.signingIn()" (click)="agent.signIn()">{{ 'agent.signIn.' + provider() | t }}</button>
+            <small>{{ 'agent.signIn.safe' | t }}</small>
+          }
+        }
+      </section>
+    }
+  }
+</div>

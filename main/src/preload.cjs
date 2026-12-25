@@ -221,6 +221,19 @@ contextBridge.exposeInMainWorld('exilado', {
     noticeSize: (w, h) => ipcRenderer.send('follow:notice-size', w, h),
   },
 
+  // --- slot: agent ---
+  agent: {
+    state: () => ipcRenderer.invoke('agent:state'),
+    signIn: () => ipcRenderer.invoke('agent:sign-in'),
+    signOut: () => ipcRenderer.invoke('agent:sign-out'),
+    send: (text) => ipcRenderer.invoke('agent:send', String(text ?? '')),
+    onEvent: on('agent:event'),
+    stop: () => ipcRenderer.send('agent:stop'),
+    newChat: () => ipcRenderer.send('agent:new-chat'),
+    openWindow: () => ipcRenderer.invoke('agent:open-window'),
+    sync: (opts) => ipcRenderer.invoke('agent:sync', opts),
+  },
+
   // --- slot: character ---
   character: {
     import: (input) => ipcRenderer.invoke('character:import', String(input ?? '')),

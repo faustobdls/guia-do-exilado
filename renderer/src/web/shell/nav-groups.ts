@@ -12,6 +12,8 @@ export interface NavLink {
   readonly icon: string;
   readonly label: string;
   readonly tone?: NavTone;
+  // Only in the menu while the experimental agent is on in Settings.
+  readonly agent?: boolean;
 }
 
 export interface NavGroup {
@@ -47,6 +49,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { path: '/campanha', icon: 'map', label: 'nav.campaign' },
       { path: '/minha-build', icon: 'route', label: 'nav.myBuild' },
       { path: '/meu-personagem', icon: 'hood', label: 'nav.myCharacter' },
+      { path: '/agente', icon: 'chat', label: 'nav.agent', agent: true },
       { path: '/builds', icon: 'swords', label: 'nav.builds' },
       { path: '/guias', icon: 'book', label: 'nav.guides' },
     ],

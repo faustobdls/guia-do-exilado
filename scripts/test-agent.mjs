@@ -1,0 +1,350 @@
+// Usage: npm run test:agent
+// Experimental agent: poe.ninja sync, game tools, the local MCP server, and the Codex and Antigravity conversations with fake programs.
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { createRequire } from 'node:module';
+import { collector, installTsHarness } from './fixtures/test-harness.mjs';
+
+const { ok, same, done } = collector('agente');
+const require = createRequire(import.meta.url);
+const A = '../main/src/agent/';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'exilado-agent-'));
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+
+// --- poe.ninja sync ---
+const { accountSlug, pickCharacter, syncCharacter } = require(A + 'ninja-sync.cjs');
+const { FollowError } = require('../main/src/follow/follow-errors.cjs');
+same(['Fulano#1234', ' Fulano-1234 ', 'Fulano', 'a/b#1234', 'Fu lano#1234', '', null].map(accountSlug), ['Fulano-1234', 'Fulano-1234', '', '', '', '', ''], 'conta');
+const T1 = '2026-12-20T00:00:00Z';
+const T2 = '2026-12-24T00:00:00Z';
+const LIST = [
+  { name: 'Arqueira', level: 90, updated: T1, league: 'Velha', leagueUrl: 'velha' },
+  { name: 'Arqueira', level: 40, updated: T2, league: 'Nova', leagueUrl: 'nova' },
+  { name: 'Bruxa', level: 10, updated: T2, league: 'Nova', leagueUrl: 'nova' },
+  null,
+  { name: 5 },
+];
+same(pickCharacter([{ name: 'A', updated: 1 }, { name: 'a', updated: 2 }], 'A').updated, 2, 'nome repetido: o mais novo');
+const calls = [];
+const site = (over = {}) => ({
+  pageFetch: async (_s, page, api, opts) => {
+    calls.push([page, api, opts.silent]);
+    if (over.fail) throw over.fail;
+    if (api.includes('/api/profile/characters/')) return { status: over.list ?? 200, body: JSON.stringify(LIST) };
+    return { status: 200, body: JSON.stringify({ charModel: { pathOfBuildingExport: over.code ?? 'CODIGO', updatedUtc: T2 } }) };
+  },
+  save: async (code) => (code === 'CODIGO' ? { ok: true, xmlPath: 'x.xml', meta: { level: 40, className: 'Ranger', ascendancy: 'Deadeye' } } : { ok: false, code: 'invalid' }),
+});
+const sync = (opts, over) => syncCharacter({ account: 'Fulano#1234', name: 'arqueira', newerThan: 0, silent: true, ...opts }, site(over));
+const got = await sync();
+same([got.ok, got.url, got.league, got.updated], [true, 'https://poe.ninja/poe2/profile/Fulano-1234/nova/character/Arqueira', 'Nova', Date.parse(T2)], 'personagem da liga atual');
+ok(calls.length === 2 && calls.every((c) => c[2] === true), 'automático não abre a verificação do site');
+calls.length = 0;
+same([(await sync({ newerThan: Date.parse(T2) })).code, calls.length], ['same', 1], 'nada novo: não baixa de novo');
+same((await sync({ name: 'Outro' })).code, 'no-character', 'personagem fora do site');
+same((await sync({ account: 'Fulano' })).code, 'account', 'conta sem número');
+same((await sync({ name: '' })).code, 'name', 'sem nome');
+same((await sync({}, { list: 404 })).code, 'no-account', 'conta fora do site');
+same((await sync({}, { list: 429 })).code, 'blocked', 'limite do site');
+same((await sync({}, { code: ' ' })).code, 'no-character', 'sem código do PoB');
+same((await sync({}, { code: 'ruim' })).code, 'invalid', 'código que não abre');
+same((await sync({}, { fail: new FollowError('blocked') })).code, 'blocked', 'verificação do site');
+same((await sync({}, { fail: new Error('x') })).code, 'network', 'erro qualquer');
+
+installTsHarness({ virtual: {}, only: {} });
+const { knownSince, age } = await import('../renderer/src/web/agent/character-sync.ts');
+const ninja = { profileId: 'character', pastedAt: 900, sourceUrl: 'https://poe.ninja/poe2/profile/F-1/nova/character/Arqueira', ninjaUpdated: 500 };
+same([knownSince(ninja, 'arqueira'), knownSince(ninja, 'Bruxa'), knownSince({ ...ninja, sourceUrl: '' }, 'Bruxa'), knownSince(null, 'x'), knownSince({ ...ninja, profileId: '' }, 'x')], [500, 0, 900, 0, 0], 'colado à mão só perde para algo mais novo');
+const H = 3_600_000;
+same([0, 3, 47, 48, 80].map((h) => age(0, h * H)).map((a) => a.unit + a.n), ['now0', 'h3', 'h47', 'd2', 'd3'], 'idade dos dados');
+
+// --- tools ---
+const { createTools } = require(A + 'tools.cjs');
+const stage = { title: '', items: [{ slot: 'ring1', name: 'Loath Nail', base: 'Ruby Ring', rarity: 'rare', mods: ['+30 to maximum Life'] }], groups: [{ enabled: true, gems: [{ name: 'Ice Shot', level: 20, support: false }] }], tree: { nodes: [1, 2] }, notes: '' };
+const config = { price: { league: 'Nova' }, pob: { pobPath: 'P' }, follow: { activeId: 'b1' }, character: { ascendancy: 'Deadeye', level: 90, pastedAt: 1, ninjaUpdated: 1000 } };
+const asked = [];
+let profile = { xmlPath: 'c.xml', context: 'MAP' };
+const META = { slots: [{ slot_name: 'Ring 1', supported: true, equipped: { title: 'Loath Nail' } }, { slot_name: 'X', supported: false }], default_weights: [{ stat: 'FullDPS', weightMult: 1 }] };
+const deps = {
+  config: () => config,
+  log: () => ({ character: 'Arqueira', level: 91 }),
+  characterStage: async () => (profile ? stage : null),
+  upgraderProfile: () => profile,
+  loadBuilds: () => [{ id: 'b1', name: 'Build', className: 'Ranger', ascendancy: '', stages: [{ ...stage, title: 'Ato 1' }, { ...stage, title: 'Fim' }] }],
+  appBuilds: () => [{ name: 'Guia', class: 'Shadow', links: [{ url: 'https://a' }] }],
+  pob: {
+    loadBuild: async (o) => (asked.push(o), { ok: true, data: { context: o.context, build: { build: { main_skill_identity: { skill_name: 'Ice Shot' } }, normalized: { offense: { primary_dps: 1234.6 }, defense: { ehp: 10, resists: { fire: 75 } }, resources: {} } } } }),
+    evaluateItem: async (o) => (asked.push(o), { ok: true, data: { recommended_slot: 'Ring 1', slots: [{ pob_slot: 'Ring 1', presentation: { baseline_line: 'Loath Nail', verdict: 'UPGRADE', rows: [{ key: 'life', label: 'Life', cur: 100.04, cand: 90, percent_delta: -10.04, direction: 'negative' }], warnings: [] } }] } }),
+    traderGetMeta: async () => ({ ok: true, data: META }),
+  },
+  searchUpgrades: async (o) => (asked.push(o), { ok: true, data: { league: o.league, equippedLabel: 'Loath Nail', total: 1, items: [{ name: 'Anel', price_label: '1 divine', price_div: 1, dps_delta: 10, card: { explicit_mods: [{ text: '+90 to maximum Life' }] } }] } }),
+  trade: {
+    leagues: async () => ({ list: [{ id: 'Nova' }, { id: 'Standard' }], suggested: 'Nova' }),
+    ninja: async (_l, type) => (type === 'Currency' ? { rates: { exalted: 300 }, lines: { divine: { name: 'Divine Orb', value: 1 }, chaos: { name: 'Chaos Orb', value: 0.04 } } } : { lines: {} }),
+  },
+};
+const tools = createTools(deps);
+const call = async (name, args) => {
+  const r = await tools.call(name, args);
+  return r.isError ? r.text : JSON.parse(r.text);
+};
+ok(tools.list().every((t) => t.description && t.inputSchema.type === 'object' && t.annotations.readOnlyHint === true), 'toda ferramenta só lê e tem descrição');
+const me = await call('get_character');
+same([me.class, me.league, me.items[0].name, me.skills[0][0].name, me.passive_points, me.playing_now.level], ['Deadeye', 'Nova', 'Loath Nail', 'Ice Shot', 2, 91], 'personagem');
+same([(await call('get_stats', { context: 'BOSS' })).dps, asked.at(-1).context], [1235, 'BOSS'], 'números do PoB2');
+same((await call('get_stats')).main_skill, 'Ice Shot', 'skill principal');
+const tested = (await call('test_item', { item_text: 'Rarity: RARE\nAnel\nRuby Ring' })).slots[0];
+same([tested.replaces, tested.changes], ['Loath Nail', [{ stat: 'Life', now: 100, with_item: 90, percent: -10 }]], 'testar item');
+ok(/Ctrl\+C/.test(await call('test_item', { item_text: 'um anel' })), 'item sem texto completo');
+same(await call('test_item', {}), 'Missing: item_text', 'argumento que falta');
+same((await call('list_upgrade_slots')).length, 1, 'só slots pesquisáveis');
+const up = await call('find_upgrades', { slot: 'ring 1', max_price: 5, league: 'nova' });
+same([up.best[0].mods, asked.at(-1).slotName, asked.at(-1).maxPrice, asked.at(-1).maxPriceType, asked.at(-1).league], [['+90 to maximum Life'], 'Ring 1', 5, 'divine', 'Nova'], 'busca de upgrade');
+ok(/Unknown slot/.test(await call('find_upgrades', { slot: 'X' })), 'slot que não existe');
+ok(/Unknown league/.test(await call('find_upgrades', { slot: 'Ring 1', league: 'Outra' })), 'liga que não existe');
+same((await call('get_price', { name: 'chaos orb' })).prices, [{ name: 'Chaos Orb', category: 'Currency', divine: 0.04, exalted: 12 }], 'preço');
+ok(/Nothing called/.test(await call('get_price', { name: 'nada disso' })), 'sem preço');
+same((await call('list_builds')).library[0].following, true, 'build seguida');
+same([(await call('get_build', { id: 'b1' })).stage, (await call('get_build', { id: 'b1', stage: 1 })).title], [2, 'Ato 1'], 'etapa da build');
+ok(/No build/.test(await call('get_build', { id: '../config' })), 'id que não existe');
+same((await tools.call('rm', {})).isError, true, 'ferramenta que não existe');
+profile = null;
+ok(/no character/.test(await call('get_stats')) && /no character/.test(await call('get_character')), 'sem personagem: diz o que fazer');
+profile = { xmlPath: 'c.xml' };
+
+// --- MCP server ---
+const { McpServer } = require(A + 'mcp-server.cjs');
+const server = new McpServer({ version: '1', instructions: 'oi', tools });
+const { url, token } = await server.start();
+ok(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(url) && token.length >= 40, 'só neste computador, com chave');
+const post = (body, headers = {}, method = 'POST') =>
+  new Promise((resolve, reject) => {
+    const req = http.request(url, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...headers } }, (res) => {
+      let text = '';
+      res.on('data', (c) => (text += c));
+      res.on('end', () => resolve({ status: res.statusCode, json: text ? JSON.parse(text) : null }));
+    });
+    req.on('error', reject);
+    req.end(method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined);
+  });
+const rpc = (method, params, id = 1) => ({ jsonrpc: '2.0', id, method, params });
+same((await post(rpc('initialize', { protocolVersion: '2025-06-18' }))).json.result.protocolVersion, '2025-06-18', 'versão do cliente');
+same((await post(rpc('initialize', { protocolVersion: '1900-01-01' }))).json.result.protocolVersion, '2025-11-25', 'versão desconhecida');
+same((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202, 'aviso não tem resposta');
+same((await post(rpc('tools/list'))).json.result.tools.length, tools.names().length, 'lista de ferramentas');
+same((await post(rpc('tools/call', { name: 'list_builds', arguments: {} }))).json.result.isError, false, 'chama ferramenta');
+same((await post(rpc('outra'))).json.error.code, -32601, 'método que não existe');
+same((await post('{')).status, 400, 'JSON quebrado');
+same((await post(rpc('ping'), { authorization: 'Bearer errada' })).status, 401, 'chave errada');
+same((await post(rpc('ping'), { host: 'evil.example' })).status, 403, 'outro endereço (DNS rebinding)');
+same((await post(rpc('ping'), { origin: 'https://evil.example' })).status, 403, 'página da internet');
+same((await post(null, {}, 'GET')).status, 405, 'só POST');
+server.stop();
+ok(await post(rpc('ping')).then(() => false, () => true), 'fechado: ninguém responde');
+
+// --- fake programs ---
+function fakeChild() {
+  const c = new EventEmitter();
+  c.stdout = new PassThrough();
+  c.stdin = new PassThrough();
+  c.killed = false;
+  c.kill = () => {
+    if (c.killed) return;
+    c.killed = true;
+    c.stdout.end();
+    setImmediate(() => (c.emit('exit', null), c.emit('close', null)));
+  };
+  return c;
+}
+const mcp = async () => ({ url: 'http://127.0.0.1:5/mcp', token: 'segredo' });
+
+const { CodexProvider } = require(A + 'providers/codex.cjs');
+{
+  const spawned = [];
+  const heard = [];
+  let child;
+  let script = 'ok';
+  let account = null;
+  const say = (m) => child.stdout.write(JSON.stringify(m) + '\n');
+  const spawnFn = (exe, args, opts) => {
+    spawned.push({ exe, args, opts });
+    child = fakeChild();
+    let rest = '';
+    child.stdin.on('data', (d) => {
+      const lines = (rest + d).split('\n');
+      rest = lines.pop();
+      for (const l of lines) {
+        const m = JSON.parse(l);
+        heard.push(m);
+        const reply = (result) => say({ id: m.id, result });
+        if (m.method === 'initialize') reply({});
+        if (m.method === 'account/read') reply({ account });
+        if (m.method === 'account/login/start') {
+          reply({ type: 'chatgpt', loginId: 'l', authUrl: script === 'bad-url' ? 'https://evil.example/x' : 'https://auth.openai.com/x' });
+          if (script !== 'bad-url') setTimeout(() => say({ method: 'account/login/completed', params: { loginId: 'l', success: true } }), 5);
+        }
+        if (m.method === 'thread/start') reply({ thread: { id: 't1' } });
+        if (m.method === 'turn/interrupt') {
+          reply({});
+          say({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'u1', status: 'interrupted' } } });
+        }
+        if (m.method === 'turn/start') {
+          reply({ turn: { id: 'u1' } });
+          if (script === 'hang') return;
+          say({ id: 900, method: 'item/commandExecution/requestApproval', params: { threadId: 't1' } });
+          say({ method: 'item/started', params: { threadId: 't1', item: { type: 'mcpToolCall', tool: 'get_character' } } });
+          say({ method: 'item/agentMessage/delta', params: { threadId: 'outra', itemId: 'z', delta: 'NÃO' } });
+          // A letter cut in half between two chunks.
+          const raw = Buffer.from(JSON.stringify({ method: 'item/agentMessage/delta', params: { threadId: 't1', itemId: 'a', delta: 'Olá' } }) + '\n');
+          const cut = raw.indexOf(0xc3) + 1;
+          child.stdout.write(raw.subarray(0, cut));
+          child.stdout.write(raw.subarray(cut));
+          say({ method: 'turn/completed', params: { threadId: 't1', turn: script === 'fail' ? { id: 'u1', status: 'failed', error: { message: 'limite' } } : { id: 'u1', status: 'completed' } } });
+        }
+      }
+    });
+    return child;
+  };
+  const opened = [];
+  const p = new CodexProvider({ dir: path.join(tmp, 'codex'), mcp, openUrl: (u) => (opened.push(u), true), spawnFn, env: { OPENAI_API_KEY: 'k', PATH: 'p' } });
+  p.exe = 'C:/codex.exe';
+  same((await p.status()).signedIn, false, 'codex: sem conta');
+  const { args, opts } = spawned[0];
+  same([args[0], opts.env.OPENAI_API_KEY, opts.env.GUIA_AGENT_TOKEN, opts.env.CODEX_HOME], ['app-server', undefined, 'segredo', path.join(tmp, 'codex', 'home')], 'codex: pasta própria, sem chave da API');
+  ok(!args.join(' ').includes('segredo'), 'codex: a chave local não aparece na linha de comando');
+  for (const f of ['features.shell_tool=false', 'features.browser_use=false', 'sandbox_mode="read-only"', 'web_search="disabled"']) ok(args.includes(f), 'codex: ' + f);
+  account = { type: 'apiKey' };
+  same((await p.status()).signedIn, false, 'codex: chave da API não conta como plano');
+  account = { type: 'chatgpt', planType: 'plus' };
+  same([await p.signIn(500), opened], [true, ['https://auth.openai.com/x']], 'codex: login no navegador');
+  same(await p.status(), { signedIn: true, plan: 'plus' }, 'codex: conta do ChatGPT');
+  script = 'bad-url';
+  ok(await p.signIn(50).then(() => false, () => true), 'codex: página de login estranha é recusada');
+  same(opened.length, 1, 'codex: e não abre');
+  script = 'ok';
+  const events = [];
+  same([await p.send('oi', (e) => events.push(e)), events], [{ ok: true }, [{ type: 'tool', name: 'get_character' }, { type: 'text', text: 'Olá', part: 'a' }]], 'codex: resposta');
+  await tick();
+  same(heard.find((m) => m.id === 900)?.result, { decision: 'decline' }, 'codex: comando sempre negado');
+  await p.send('de novo', () => {});
+  same(heard.filter((m) => m.method === 'thread/start').length, 1, 'codex: mesma conversa');
+  p.reset();
+  script = 'fail';
+  same(await p.send('x', () => {}), { ok: false, code: 'provider', message: 'limite' }, 'codex: falha com o motivo');
+  same(heard.filter((m) => m.method === 'thread/start').length, 2, 'codex: conversa nova');
+  script = 'hang';
+  let going = p.send('x', () => {});
+  await tick();
+  p.stop();
+  same(await going, { ok: true, stopped: true }, 'codex: parar');
+  going = p.send('x', () => {});
+  await tick();
+  child.kill();
+  same((await going).code, 'closed', 'codex: programa fechou no meio');
+  script = 'ok';
+  same((await p.send('x', () => {})).ok, true, 'codex: abre de novo sozinho');
+  p.close();
+}
+
+const { AntigravityProvider, SETTINGS } = require(A + 'providers/antigravity.cjs');
+{
+  const runs = [];
+  let status = 1;
+  let lines = [];
+  const spawnFn = (_exe, args, opts) => {
+    const c = fakeChild();
+    runs.push({ args, opts, c });
+    if (args[0] === 'login') setTimeout(() => c.emit('exit', args.includes('--status') ? status : 0), 2);
+    else if (lines) {
+      setImmediate(() => {
+        for (const l of lines) c.stdout.write(JSON.stringify(l) + '\n');
+        c.kill();
+      });
+    }
+    return c;
+  };
+  const p = new AntigravityProvider({ dir: path.join(tmp, 'agy'), mcp, spawnFn, env: {} });
+  p.exe = 'C:/agy.exe';
+  same((await p.status()).signedIn, false, 'agy: sem conta');
+  status = 0;
+  same([(await p.status()).signedIn, await p.signIn(500)], [true, true], 'agy: login');
+  same(JSON.parse(SETTINGS).permissions, { allow: ['mcp(guia/*)'], deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'] }, 'agy: só as ferramentas do jogo');
+  lines = [
+    { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_info: { name: 'get_stats' } } },
+    { event: 'step_update', step_update: { step_type: 'agent_response', step_index: 2, text_delta: 'Oi' } },
+    { event: 'result', result: { status: 'SUCCESS', conversation_id: 'c1', response: 'Oi' } },
+  ];
+  const events = [];
+  same([await p.send('--help', (e) => events.push(e)), events], [{ ok: true }, [{ type: 'tool', name: 'get_stats' }, { type: 'text', text: 'Oi', part: '2' }]], 'agy: resposta');
+  ok(runs.at(-1).args[0].startsWith('--prompt=') && runs.at(-1).args[0].endsWith('--help'), 'agy: mensagem nunca vira opção');
+  same(JSON.parse(fs.readFileSync(p.mcpFile, 'utf8')).mcpServers.guia.serverUrl, 'http://127.0.0.1:5/mcp', 'agy: ferramentas ligadas');
+  await p.send('mais', () => {});
+  same([runs.at(-1).args[0], runs.at(-1).args.slice(-2)], ['--prompt=mais', ['--conversation', 'c1']], 'agy: continua a conversa');
+  lines = [{ event: 'result', result: { status: 'ERROR', error: 'cota' } }];
+  same(await p.send('x', () => {}), { ok: false, code: 'provider', message: 'cota' }, 'agy: falha com o motivo');
+  lines = null;
+  const going = p.send('x', () => {});
+  await tick();
+  p.stop();
+  same(await going, { ok: true, stopped: true }, 'agy: parar');
+  p.close();
+  ok(!fs.existsSync(p.mcpFile), 'agy: a chave local sai do disco ao fechar');
+}
+
+const { ClaudeProvider, SCRIPT, MCP } = require(A + 'providers/claude.cjs');
+{
+  let run;
+  const p = new ClaudeProvider({
+    dir: path.join(tmp, 'claude'),
+    mcp,
+    spawnFn: (exe, args, opts) => {
+      run = { exe, args, opts };
+      const c = new EventEmitter();
+      setImmediate(() => c.emit('exit', 0));
+      return c;
+    },
+    env: { SystemRoot: 'C:\\Windows' },
+  });
+  p.exe = 'C:\\Users\\Zé & Cia\\claude.exe';
+  same(await p.open(), true, 'claude: abre a janela');
+  same([run.opts.env.GUIA_CLAUDE, run.opts.env.GUIA_AGENT_TOKEN], [p.exe, 'segredo'], 'claude: caminho e chave pelo ambiente');
+  ok(!run.args.join(' ').includes('Cia') && !SCRIPT.includes('Users') && !MCP.includes('segredo'), 'claude: nada do computador vira comando, nem a chave vai para o disco');
+  ok(/--tools ""/.test(SCRIPT) && /--strict-mcp-config/.test(SCRIPT), 'claude: só as ferramentas do jogo');
+  ok(!p.send && !p.signIn, 'claude: sem chat nem login dentro do app (falta o aceite da Anthropic)');
+}
+
+// --- which program runs ---
+const { locate } = require(A + 'providers/locate.cjs');
+{
+  const bin = path.join(tmp, 'bin');
+  const npm = path.join(tmp, 'roaming', 'npm', 'node_modules', '@openai', 'codex', 'vendor');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(npm, { recursive: true });
+  same(locate('codex', { PATH: bin }), '', 'programa que não existe');
+  fs.writeFileSync(path.join(bin, 'agy.exe'), '');
+  same([locate('antigravity', { PATH: bin }), locate('antigravity', { PATH: '.' })], [path.join(bin, 'agy.exe'), ''], 'só pasta completa do PATH');
+  fs.writeFileSync(path.join(npm, 'codex.exe'), '');
+  same(locate('codex', { PATH: bin, APPDATA: path.join(tmp, 'roaming') }), path.join(npm, 'codex.exe'), 'codex instalado pelo npm');
+}
+
+// --- settings and page ---
+const { sanitizeConfig } = require('../main/src/app/security.cjs');
+same(sanitizeConfig({ agent: { enabled: 'sim', provider: 'C:/mal.exe', sync: 1, account: ' A#1 ', extra: 1 } }, {}).agent, { enabled: false, provider: 'codex', sync: false, account: 'A#1' }, 'configuração estranha fica desligada');
+const service = fs.readFileSync(new URL('../renderer/src/web/agent/agent.service.ts', import.meta.url), 'utf8');
+const withEvent = new Function('m', 'ev', 'lastPart', /export function withEvent[^{]*\{([\s\S]*?)\n\}/.exec(service)[1]);
+let m = { who: 'agent', text: '', tools: [] };
+m = withEvent(m, { type: 'tool', name: 'a' }, '');
+m = withEvent(m, { type: 'tool', name: 'a' }, '');
+m = withEvent(m, { type: 'text', text: 'um', part: '1' }, '');
+m = withEvent(m, { type: 'text', text: ' dois', part: '1' }, '1');
+m = withEvent(m, { type: 'text', text: 'três', part: '2' }, '1');
+same([m.text, m.tools], ['um dois\n\ntrês', ['a']], 'texto da resposta');
+const defaults = fs.readFileSync(new URL('../renderer/src/web/background/config.service.ts', import.meta.url), 'utf8');
+ok(/agent: \{ enabled: false, provider: 'codex', sync: false, account: '' \}/.test(defaults), 'tudo desligado por padrão');
+
+fs.rmSync(tmp, { recursive: true, force: true });
+done();

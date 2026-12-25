@@ -159,41 +159,42 @@ function openFromItem(text) {
   else overlays.send(win, 'pob-trader:open-from-item', payload);
 }
 
+// Weights from PoB2, search on the trade site and each listing measured in PoB2. The agent uses it too.
+async function searchUpgrades(o, emit = () => {}) {
+  try {
+    emit({ stage: 'weights' });
+    const genRes = await shared.pobWorker.traderGenerateQuery(o);
+    if (!genRes.ok) return genRes;
+    const g = genRes.data;
+    return await searchAndEvaluate(
+      o,
+      {
+        postBody: g.post_body,
+        anonymousPostBody: g.anonymous_post_body,
+        isWeapon: !!g.is_weapon,
+        adjustWeight: o.adjustWeight !== false,
+        slotName: g.slot_name,
+        fullTradeUrl: g.full_trade_url,
+        minWeight: g.min_weight,
+        currentStatDiff: g.current_stat_diff,
+        fullFilterCount: g.full_filter_count,
+        anonFilterCount: g.anon_filter_count,
+        modWeights: g.mod_weights,
+      },
+      emit,
+    );
+  } catch (err) {
+    return traderFailure(err, 'busca');
+  }
+}
+
 function registerTraderIpc() {
   ipcMain.on('pob-trader:open-from-item', (_e, text) => openFromItem(text));
   ipcMain.handle('pob-trader:meta', (_e, opts) => shared.pobWorker.traderGetMeta(asObj(opts)));
   ipcMain.handle('pob-trader:detect-slot', (_e, opts) => shared.pobWorker.traderDetectSlot(asObj(opts)));
   ipcMain.handle('pob-trader:slot-mods', (_e, opts) => shared.pobWorker.traderListSlotMods(asObj(opts)));
 
-  ipcMain.handle('pob-trader:search-upgrades', async (e, opts) => {
-    const o = asObj(opts);
-    const emit = progressSender(e);
-    try {
-      emit({ stage: 'weights' });
-      const genRes = await shared.pobWorker.traderGenerateQuery(o);
-      if (!genRes.ok) return genRes;
-      const g = genRes.data;
-      return await searchAndEvaluate(
-        o,
-        {
-          postBody: g.post_body,
-          anonymousPostBody: g.anonymous_post_body,
-          isWeapon: !!g.is_weapon,
-          adjustWeight: o.adjustWeight !== false,
-          slotName: g.slot_name,
-          fullTradeUrl: g.full_trade_url,
-          minWeight: g.min_weight,
-          currentStatDiff: g.current_stat_diff,
-          fullFilterCount: g.full_filter_count,
-          anonFilterCount: g.anon_filter_count,
-          modWeights: g.mod_weights,
-        },
-        emit,
-      );
-    } catch (err) {
-      return traderFailure(err, 'busca');
-    }
-  });
+  ipcMain.handle('pob-trader:search-upgrades', (e, opts) => searchUpgrades(asObj(opts), progressSender(e)));
 
   ipcMain.handle('pob-trader:evaluate-url', async (e, opts) => {
     const o = asObj(opts);
@@ -302,4 +303,4 @@ function registerPobIpc() {
   registerPob2Ipc();
 }
 
-Object.assign(exports, { initPobWorker, shutdownPobWorker, registerPobIpc });
+Object.assign(exports, { initPobWorker, shutdownPobWorker, registerPobIpc, searchUpgrades });

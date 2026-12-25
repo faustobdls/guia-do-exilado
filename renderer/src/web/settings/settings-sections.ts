@@ -1,4 +1,4 @@
-export type Section = 'interface' | 'game' | 'hotkeys' | 'campaign' | 'regex' | 'price' | 'obs' | 'version' | 'about' | 'support' | 'community';
+export type Section = 'interface' | 'game' | 'hotkeys' | 'campaign' | 'regex' | 'price' | 'obs' | 'agent' | 'version' | 'about' | 'support' | 'community';
 
 export const SECTIONS: { id: Section; icon: string }[] = [
   { id: 'interface', icon: 'layers' },
@@ -8,6 +8,7 @@ export const SECTIONS: { id: Section; icon: string }[] = [
   { id: 'regex', icon: 'code' },
   { id: 'price', icon: 'diamond' },
   { id: 'obs', icon: 'broadcast' },
+  { id: 'agent', icon: 'chat' },
   { id: 'version', icon: 'download' },
   { id: 'about', icon: 'info' },
 ];

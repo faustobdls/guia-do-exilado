@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
 import { CHARACTER_PROFILE_ID, PobService } from '../background/pob.service';
+import { CharacterSyncService } from '../agent/character-sync.service';
 import { FollowGemData } from '../builds/follow/card/follow-gem-data';
 import { FollowDollComponent } from '../builds/follow/follow-doll.component';
 import { FollowGemsComponent } from '../builds/follow/follow-gems.component';
@@ -41,6 +42,7 @@ export class MyCharacterComponent {
   protected readonly pob = inject(PobService);
   protected readonly character = inject(CharacterService);
   protected readonly follow = inject(FollowService);
+  protected readonly sync = inject(CharacterSyncService);
   private readonly data = inject(DataService);
   private readonly gems = inject(FollowGemData);
   private readonly i18n = inject(I18n);

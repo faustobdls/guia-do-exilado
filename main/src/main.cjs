@@ -89,6 +89,9 @@ const whiteboardWindow = require('./windowing/whiteboard-window.cjs');
 // --- slot: rewards ---
 const rewardsScan = require('./rewards-scan/rewards-scan.cjs');
 
+// --- slot: agent ---
+const agentIpc = require('./agent/agent-ipc.cjs');
+
 // Test-only switches that loosen the focus and clipboard checks never apply to a release build.
 if (app.isPackaged) security.stripTestEnv(process.env);
 
@@ -180,6 +183,9 @@ function registerIpc() {
 
   // --- slot: rewards ---
   rewardsScan.registerRewardsIpc();
+
+  // --- slot: agent ---
+  agentIpc.registerAgentIpc();
 }
 
 app.on('second-instance', () => mainWindow.showMain());
@@ -204,6 +210,7 @@ installQuitGuard(app, () => shared.quitting);
 app.on('before-quit', () => {
   shared.quitting = true;
   void pobIpc.shutdownPobWorker();
+  agentIpc.closeAll();
 });
 
 const loggedTickErrors = new Set();

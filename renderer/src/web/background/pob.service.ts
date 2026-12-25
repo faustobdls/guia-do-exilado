@@ -13,6 +13,8 @@ import {
   type PobReply,
   type PobValidationData,
   type PobWorkerStatus,
+  type AgentSyncCode,
+  type AgentSyncResult,
   type CharacterImportResult,
 } from './bridge';
 import { ConfigService } from './config.service';
@@ -236,7 +238,15 @@ export class PobService implements OnDestroy {
     return this.saveCharacter(() => bridge.character.openFile(), '');
   }
 
-  private async saveCharacter(read: () => Promise<CharacterImportResult>, sourceUrl: string): Promise<CharacterImportResult> {
+  // poe.ninja sync; '' = the character is the new one.
+  async syncCharacter(opts: { name: string; newerThan: number; silent: boolean }): Promise<AgentSyncCode | ''> {
+    const got = await bridge.agent.sync(opts).catch((): AgentSyncResult => ({ ok: false, code: 'network' }));
+    if (!got.ok) return got.code;
+    await this.saveCharacter(async () => got, got.url, got.updated);
+    return '';
+  }
+
+  private async saveCharacter(read: () => Promise<CharacterImportResult>, sourceUrl: string, ninjaUpdated?: number): Promise<CharacterImportResult> {
     this.busy.set(true);
     let res: CharacterImportResult;
     try {
@@ -257,7 +267,7 @@ export class PobService implements OnDestroy {
         ...c,
         // The first paste turns the comparison on (Ctrl+Shift+C, upgrade tile); a later turn-off in Settings is kept.
         pob: { ...c.pob, enabled: c.character?.profileId ? c.pob.enabled : true, profiles: [...(c.pob.profiles ?? []).filter((p) => p.id !== CHARACTER_PROFILE_ID), profile] },
-        character: { profileId: CHARACTER_PROFILE_ID, pastedAt: Date.now(), level, className, ascendancy, sourceUrl },
+        character: { profileId: CHARACTER_PROFILE_ID, pastedAt: Date.now(), level, className, ascendancy, sourceUrl, ninjaUpdated },
       }));
     } finally {
       this.busy.set(false);

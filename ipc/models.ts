@@ -243,6 +243,17 @@ export interface CharacterConfig {
   className: string;
   ascendancy: string;
   sourceUrl: string;
+  // Brought by the poe.ninja sync: when the site last read the character (ms).
+  ninjaUpdated?: number;
+}
+
+// Experimental agent, off by default. sync = Meu personagem follows poe.ninja (works without the agent too); account = Name#1234.
+export type AgentProviderId = 'codex' | 'antigravity' | 'claude';
+export interface AgentConfig {
+  enabled: boolean;
+  provider: AgentProviderId;
+  sync: boolean;
+  account: string;
 }
 
 // cells: '<tile>:<room>:<tier>:<exits>:<flags>', see vaal-temple/temple-codec.ts.
@@ -397,6 +408,9 @@ export interface AppConfig {
   pob: PobConfig;
   // Set: Upgrader and the comparator use this character instead of the followed build.
   character?: CharacterConfig;
+
+  // --- slot: agent ---
+  agent?: AgentConfig;
   macros: { items: ChatMacro[] };
   updates: { autoCheck: boolean };
   ui: { lang: UiLang; gameNames: GameNamesMode; /** Set by hand: automatic detection no longer changes it. */ gameNamesManual?: boolean; /** 1 = original; default 1.1. */ appScale?: number; /** The first-run welcome on the Help page was closed. */ welcomed?: boolean; /** Main-window animations; default full. */ motion?: MotionLevel; /** Side menu shows icons only. */ sideMini?: boolean; /** Side menu kept open where it would shrink by itself (narrow window, Economy, Filter). */ sidePinned?: boolean; };

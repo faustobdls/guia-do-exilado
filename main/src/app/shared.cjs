@@ -55,7 +55,8 @@ module.exports = {
   config: {},
   lastEnvKey: '',
   // area = last { areaId, seed } from the log, for the zone layouts.
-  game: { atLogin: false, hasArea: false, campaign: false, area: null },
+  // player = character and level of the last level line.
+  game: { atLogin: false, hasArea: false, campaign: false, area: null, player: null },
   dragTimer: null,
   forceShowUntil: 0,
   lastHotkeyAt: 0,

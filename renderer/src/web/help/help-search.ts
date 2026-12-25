@@ -30,7 +30,7 @@ export interface HelpSearchContext {
 export const MIN_QUERY = 2;
 const REPORT_ROUTE = '/ajuda?v=fix';
 // Not this page, nor Castles: its menu entry is only there while the league has the war, and its subject is always found.
-const SCREENS = NAV_GROUPS.flatMap((g) => g.links).filter((l) => l.path !== '/ajuda' && l.path !== '/castelos');
+const SCREENS = NAV_GROUPS.flatMap((g) => g.links).filter((l) => l.path !== '/ajuda' && l.path !== '/castelos' && !l.agent);
 const foldText = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 export function searchHelp(query: string, { t, hotkeys, keyText, sections }: HelpSearchContext): HelpHit[] {

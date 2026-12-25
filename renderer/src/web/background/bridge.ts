@@ -230,6 +230,24 @@ function browserFallback(): ExiladoBridge {
       close: () => {},
     },
 
+    // --- slot: agent ---
+    // Browser test: with localStorage gde-agent = 1 the chat shows as signed in; it never answers.
+    agent: {
+      state: async () => {
+        const provider = read<AppConfig>('gde.config')?.agent?.provider ?? 'codex';
+        const demo = localStorage.getItem('gde-agent') === '1';
+        return { provider, chat: provider !== 'claude', installed: demo, signedIn: demo, plan: '', failed: false };
+      },
+      signIn: async () => ({ ok: false, code: 'not-installed' }),
+      signOut: async () => ({ ok: true }),
+      send: async () => ({ ok: false, code: 'not-installed' }),
+      onEvent: noop,
+      stop: () => {},
+      newChat: () => {},
+      openWindow: async () => ({ ok: false, code: 'not-installed' }),
+      sync: async () => ({ ok: false, code: 'network' }),
+    },
+
     // --- slot: character ---
     character: {
       import: async (input) => (upgraderDemo() ? demoImport() : input.trim() ? { ok: false, code: 'fetch' } : { ok: false, code: 'empty' }),

@@ -1,0 +1,46 @@
+<header class="set-head">
+  <h2>{{ 'set.nav.agent' | t }}</h2>
+  <p>{{ 'agent.set.sub' | t }}</p>
+</header>
+
+<h3 class="set-group">{{ 'agent.set.sync.group' | t }}</h3>
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'agent.set.sync' | t }}</span>
+    <span class="d">{{ 'agent.set.sync.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="agent.config().sync" (change)="setSync(checked($event))" /></div>
+</label>
+@if (agent.config().sync) {
+  <div class="set-row">
+    <div class="set-label">
+      <span class="t">{{ 'agent.set.account' | t }}</span>
+      <span class="d" [class.warn]="badAccount()">{{ (badAccount() ? 'agent.set.account.bad' : 'agent.set.account.d') | t }}</span>
+    </div>
+    <div class="set-ctrl">
+      <input class="text" [value]="agent.config().account" (change)="setAccount($event)" placeholder="Nome#1234" [attr.aria-label]="'agent.set.account' | t" />
+    </div>
+  </div>
+}
+
+<h3 class="set-group gap">{{ 'agent.set.group' | t }}</h3>
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'agent.set.on' | t }}</span>
+    <span class="d">{{ 'agent.set.on.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="agent.config().enabled" (change)="agent.patch({ enabled: checked($event) })" /></div>
+</label>
+@if (agent.config().enabled) {
+  <div class="set-row">
+    <div class="set-label">
+      <span class="t">{{ 'agent.provider' | t }}</span>
+      <span class="d">{{ 'agent.set.provider.' + agent.config().provider | t }}</span>
+    </div>
+    <div class="set-ctrl"><app-select [options]="options()" [value]="agent.config().provider" (valueChange)="pick($any($event))" /></div>
+  </div>
+  <p class="set-note foot">
+    {{ 'agent.set.privacy' | t }}<br />
+    <a class="link-btn" routerLink="/agente">{{ 'agent.set.open' | t }} <app-icon name="arrowRight" [size]="15" /></a>
+  </p>
+}

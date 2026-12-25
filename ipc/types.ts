@@ -1,4 +1,5 @@
 import type {
+  AgentProviderId,
   AppConfig,
   CharacterStage,
   EnvInfo,
@@ -915,6 +916,9 @@ export interface ExiladoBridge {
   // --- slot: character ---
   character: ExiladoCharacterApi;
 
+  // --- slot: agent ---
+  agent: ExiladoAgentApi;
+
   // --- slot: live ---
   live: ExiladoLiveApi;
 
@@ -1145,6 +1149,42 @@ export interface FollowNoticeGroup {
 export type CharacterImportResult =
   | { ok: true; xmlPath: string; meta: { level: number | null; className: string; ascendancy: string } }
   | { ok: false; code: 'not-pob' | 'empty' | 'fetch' | 'invalid' | 'file' | 'cancelled' };
+
+// --- slot: agent --- (experimental, off by default; main window only)
+export interface AgentState {
+  provider: AgentProviderId;
+  // false = no chat inside the app: it opens in the program's own window.
+  chat: boolean;
+  installed: boolean;
+  signedIn: boolean;
+  plan: string;
+  // The program is there but did not answer.
+  failed: boolean;
+}
+export type AgentErrorCode = 'off' | 'no-chat' | 'not-installed' | 'provider' | 'sign-in' | 'empty' | 'too-long' | 'busy' | 'closed';
+// stopped = the player stopped the answer; message = what the program said, in its own words.
+export type AgentReply = { ok: true; stopped?: boolean } | { ok: false; code: AgentErrorCode; message?: string };
+// part = which text of the answer it belongs to: a new one starts a new paragraph.
+export type AgentEvent = { type: 'text'; text: string; part: string } | { type: 'tool'; name: string };
+export type AgentSyncCode = 'off' | 'busy' | 'account' | 'name' | 'no-account' | 'no-character' | 'same' | 'blocked' | 'network' | 'cancelled' | 'not-found' | 'invalid';
+export type AgentSyncResult =
+  | { ok: true; xmlPath: string; meta: { level: number | null; className: string; ascendancy: string }; url: string; league: string; updated: number }
+  | { ok: false; code: AgentSyncCode };
+
+export interface ExiladoAgentApi {
+  state(): Promise<AgentState>;
+  // The program opens its official page in the browser; resolves when the player finishes there (5 min at most).
+  signIn(): Promise<AgentReply>;
+  signOut(): Promise<AgentReply>;
+  // Resolves at the end of the answer; the text arrives by onEvent.
+  send(text: string): Promise<AgentReply>;
+  onEvent(cb: (ev: AgentEvent) => void): Unsub;
+  stop(): void;
+  newChat(): void;
+  openWindow(): Promise<AgentReply>;
+  // Character from poe.ninja. newerThan (ms): only when the site has something newer; silent: never opens the site's check.
+  sync(opts: { name: string; newerThan: number; silent: boolean }): Promise<AgentSyncResult>;
+}
 
 export interface ExiladoCharacterApi {
   // Main window. input = PoB2 code or PoB2 paste link; saved as pob-builds/character.xml.
