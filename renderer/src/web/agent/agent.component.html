@@ -79,18 +79,20 @@
           @if (!s.installed) {
             <p>{{ 'agent.install.' + provider() | t }}</p>
             <div class="acts">
-              <button type="button" class="btn primary" (click)="install()"><app-icon name="external" [size]="15" /> {{ 'agent.install' | t }}</button>
+              <button type="button" class="btn primary" (click)="agent.install()"><app-icon name="download" [size]="15" /> {{ 'agent.install' | t }}</button>
+              <button type="button" class="btn" (click)="openPage()"><app-icon name="external" [size]="15" /> {{ 'agent.install.page' | t }}</button>
               <button type="button" class="btn" [disabled]="agent.checking()" (click)="agent.refresh()"><app-icon name="reset" [size]="15" /> {{ 'agent.checkAgain' | t }}</button>
             </div>
+            <small>{{ 'agent.install.from.' + provider() | t }}</small>
           } @else if (s.failed) {
             <p>{{ 'agent.failed' | t }}</p>
             <button type="button" class="btn" [disabled]="agent.checking()" (click)="agent.refresh()"><app-icon name="reset" [size]="15" /> {{ 'agent.checkAgain' | t }}</button>
-          } @else if (!s.chat) {
+          } @else if (!s.chat && s.signedIn) {
             <p>{{ 'agent.window' | t }}</p>
             <button type="button" class="btn primary" (click)="agent.openWindow()"><app-icon name="external" [size]="15" /> {{ 'agent.window.open' | t }}</button>
             <small>{{ 'agent.window.why' | t }}</small>
           } @else {
-            <p>{{ (agent.signingIn() ? 'agent.signIn.wait' : 'agent.signIn.text') | t }}</p>
+            <p>{{ (agent.signingIn() ? (s.chat ? 'agent.signIn.wait' : 'agent.signIn.waitWindow') : 'agent.signIn.text') | t }}</p>
             <button type="button" class="btn primary" [disabled]="agent.signingIn()" [appBusy]="agent.signingIn()" (click)="agent.signIn()">{{ 'agent.signIn.' + provider() | t }}</button>
             <small>{{ 'agent.signIn.safe' | t }}</small>
           }

@@ -1181,6 +1181,8 @@ export interface ExiladoAgentApi {
   onEvent(cb: (ev: AgentEvent) => void): Unsub;
   stop(): void;
   newChat(): void;
+  // Opens the maker's official installer in its own window; the app does not wait for it.
+  install(): Promise<AgentReply>;
   openWindow(): Promise<AgentReply>;
   // Character from poe.ninja. newerThan (ms): only when the site has something newer; silent: never opens the site's check.
   sync(opts: { name: string; newerThan: number; silent: boolean }): Promise<AgentSyncResult>;

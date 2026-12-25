@@ -21,6 +21,7 @@ const STARTERS = ['agent.start.gear', 'agent.start.item', 'agent.start.budget', 
   selector: 'app-agent',
   imports: [TPipe, FormsModule, RouterLink, IconComponent, BusyDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:focus)': 'onFocus()' },
   templateUrl: './agent.component.html',
   styleUrl: './agent.component.scss',
 })
@@ -59,7 +60,12 @@ export class AgentComponent {
       .join(', ');
   }
 
-  protected install(): void {
+  // Back from the installer or from another window: what changed there shows by itself.
+  protected onFocus(): void {
+    if (this.agent.enabled() && !this.ready() && !this.agent.checking() && !this.agent.signingIn()) void this.agent.refresh();
+  }
+
+  protected openPage(): void {
     void bridge.files.openExternal(INSTALL_URL[this.provider()]);
   }
 

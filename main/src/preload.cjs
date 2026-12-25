@@ -230,6 +230,7 @@ contextBridge.exposeInMainWorld('exilado', {
     onEvent: on('agent:event'),
     stop: () => ipcRenderer.send('agent:stop'),
     newChat: () => ipcRenderer.send('agent:new-chat'),
+    install: () => ipcRenderer.invoke('agent:install'),
     openWindow: () => ipcRenderer.invoke('agent:open-window'),
     sync: (opts) => ipcRenderer.invoke('agent:sync', opts),
   },

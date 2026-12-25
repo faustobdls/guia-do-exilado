@@ -15,6 +15,7 @@ const { locate } = require('./providers/locate.cjs');
 const { CodexProvider } = require('./providers/codex.cjs');
 const { AntigravityProvider } = require('./providers/antigravity.cjs');
 const { ClaudeProvider } = require('./providers/claude.cjs');
+const { openInstaller } = require('./providers/console.cjs');
 
 // chat = answers inside the app; the others open in the program's own window.
 const PROVIDERS = { codex: { Class: CodexProvider, chat: true }, antigravity: { Class: AntigravityProvider, chat: true }, claude: { Class: ClaudeProvider, chat: false } };
@@ -81,7 +82,6 @@ async function state() {
   if (!enabled()) return base;
   const p = provider(id);
   if (!p) return base;
-  if (!PROVIDERS[id].chat) return { ...base, installed: true };
   try {
     return { ...base, installed: true, ...(await p.status()) };
   } catch (err) {
@@ -90,10 +90,9 @@ async function state() {
   }
 }
 
-async function withChat(run) {
+async function withProvider(run) {
   if (!enabled()) return refuse('off');
   const id = chosen();
-  if (!PROVIDERS[id].chat) return refuse('no-chat');
   const p = provider(id);
   if (!p) return refuse('not-installed');
   try {
@@ -109,7 +108,8 @@ function send(text, emit) {
   if (!message) return refuse('empty');
   if (message.length > MAX_MESSAGE) return refuse('too-long');
   if (answering) return refuse('busy');
-  return withChat(async (p) => {
+  if (!PROVIDERS[chosen()].chat) return refuse('no-chat');
+  return withProvider(async (p) => {
     answering = p;
     try {
       return await p.send(message, emit);
@@ -119,17 +119,13 @@ function send(text, emit) {
   });
 }
 
-async function openWindow() {
+// The maker's own installer, in a window the player follows; it runs only on this click.
+async function install() {
   if (!enabled()) return refuse('off');
   const id = chosen();
-  const p = PROVIDERS[id].chat ? null : provider(id);
-  if (!p) return refuse('not-installed');
-  try {
-    return (await p.open()) ? { ok: true } : refuse('provider');
-  } catch (err) {
-    dlog('agente: janela não abriu', { provedor: id, msg: String(err?.message || err).slice(0, 120) });
-    return refuse('provider');
-  }
+  dlog('agente: instalador aberto', { provedor: id });
+  const opened = await openInstaller(id, path.join(app.getPath('userData'), 'agent', id)).catch(() => false);
+  return opened ? { ok: true } : refuse('provider');
 }
 
 async function sync(opts) {
@@ -166,12 +162,13 @@ function onConfig(prev) {
 
 function registerAgentIpc() {
   ipcMain.handle('agent:state', () => state());
-  ipcMain.handle('agent:sign-in', () => withChat(async (p) => ((await p.signIn(SIGN_IN_TIMEOUT_MS)) ? { ok: true } : refuse('sign-in'))));
-  ipcMain.handle('agent:sign-out', () => withChat(async (p) => (await p.signOut(), { ok: true })));
+  ipcMain.handle('agent:sign-in', () => withProvider(async (p) => ((await p.signIn(SIGN_IN_TIMEOUT_MS)) ? { ok: true } : refuse('sign-in'))));
+  ipcMain.handle('agent:sign-out', () => withProvider(async (p) => (p.signOut ? (await p.signOut(), { ok: true }) : refuse('no-chat'))));
   ipcMain.handle('agent:send', (_e, text) => send(text, (ev) => overlays.send(shared.mainWin, 'agent:event', ev)));
   ipcMain.on('agent:stop', () => answering?.stop());
   ipcMain.on('agent:new-chat', () => running.get(chosen())?.reset?.());
-  ipcMain.handle('agent:open-window', () => openWindow());
+  ipcMain.handle('agent:install', () => install());
+  ipcMain.handle('agent:open-window', () => withProvider(async (p) => (p.open && (await p.open()) ? { ok: true } : refuse('provider'))));
   ipcMain.handle('agent:sync', (_e, opts) => sync(opts && typeof opts === 'object' ? opts : {}));
 }
 

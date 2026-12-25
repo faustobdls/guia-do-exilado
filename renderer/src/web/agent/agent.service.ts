@@ -86,6 +86,10 @@ export class AgentService {
     await this.refresh();
   }
 
+  install(): Promise<void> {
+    return this.attempt(() => bridge.agent.install());
+  }
+
   openWindow(): Promise<void> {
     return this.attempt(() => bridge.agent.openWindow());
   }

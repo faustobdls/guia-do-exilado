@@ -295,26 +295,44 @@ const { AntigravityProvider, SETTINGS } = require(A + 'providers/antigravity.cjs
   ok(!fs.existsSync(p.mcpFile), 'agy: a chave local sai do disco ao fechar');
 }
 
-const { ClaudeProvider, SCRIPT, MCP } = require(A + 'providers/claude.cjs');
+const { ClaudeProvider, OPEN, LOGIN, MCP } = require(A + 'providers/claude.cjs');
+const { installLines, openInstaller, INSTALLERS } = require(A + 'providers/console.cjs');
 {
-  let run;
-  const p = new ClaudeProvider({
-    dir: path.join(tmp, 'claude'),
-    mcp,
-    spawnFn: (exe, args, opts) => {
-      run = { exe, args, opts };
-      const c = new EventEmitter();
-      setImmediate(() => c.emit('exit', 0));
-      return c;
-    },
-    env: { SystemRoot: 'C:\\Windows' },
-  });
+  const runs = [];
+  let signed = false;
+  const spawnFn = (exe, args, opts) => {
+    runs.push({ exe, args, opts });
+    const c = new EventEmitter();
+    c.kill = () => undefined;
+    const status = args.join(' ').includes('auth status');
+    setImmediate(() => c.emit('exit', status && !signed ? 1 : 0));
+    return c;
+  };
+  const dir = path.join(tmp, 'claude');
+  const p = new ClaudeProvider({ dir, mcp, spawnFn, env: { SystemRoot: 'C:\\Windows' }, pollMs: 5 });
   p.exe = 'C:\\Users\\Zé & Cia\\claude.exe';
+  same((await p.status()).signedIn, false, 'claude: sem conta');
+  const waiting = p.signIn(2000);
+  await tick(20);
+  signed = true;
+  same(await waiting, true, 'claude: login na janela dele, o app só espera');
+  ok(/auth login/.test(fs.readFileSync(path.join(dir, 'work', 'login.cmd'), 'utf8')), 'claude: login do próprio Claude Code');
+  signed = false;
+  same(await p.signIn(30), false, 'claude: login que não termina');
   same(await p.open(), true, 'claude: abre a janela');
+  const run = runs.at(-1);
   same([run.opts.env.GUIA_CLAUDE, run.opts.env.GUIA_AGENT_TOKEN], [p.exe, 'segredo'], 'claude: caminho e chave pelo ambiente');
-  ok(!run.args.join(' ').includes('Cia') && !SCRIPT.includes('Users') && !MCP.includes('segredo'), 'claude: nada do computador vira comando, nem a chave vai para o disco');
-  ok(/--tools ""/.test(SCRIPT) && /--strict-mcp-config/.test(SCRIPT), 'claude: só as ferramentas do jogo');
-  ok(!p.send && !p.signIn, 'claude: sem chat nem login dentro do app (falta o aceite da Anthropic)');
+  same(run.args.at(-1), '.\\claude.cmd', 'janela: roda mesmo onde o Windows não procura na pasta atual');
+  const files = fs.readdirSync(path.join(dir, 'work')).map((f) => fs.readFileSync(path.join(dir, 'work', f), 'utf8')).join();
+  ok(!runs.some((r) => r.args.join(' ').includes('Cia')) && !files.includes('Cia') && !files.includes('segredo') && !MCP.includes('segredo'), 'claude: nada do computador vira comando, nem a chave vai para o disco');
+  ok(/--tools ""/.test(OPEN.join()) && /--strict-mcp-config/.test(OPEN.join()) && LOGIN.length, 'claude: só as ferramentas do jogo');
+  ok(!p.send, 'claude: sem chat dentro do app (falta o aceite da Anthropic)');
+  p.close();
+  same(await p.signIn(2000), false, 'claude: fechar o app encerra a espera');
+
+  for (const id of ['codex', 'antigravity', 'claude']) ok(installLines(id).some((l) => l.includes(`irm ${INSTALLERS[id]} | iex`)), 'instalador oficial: ' + id);
+  same(Object.values(INSTALLERS).map((u) => new URL(u).hostname), ['chatgpt.com', 'antigravity.google', 'claude.ai'], 'instaladores só dos sites oficiais');
+  same(await openInstaller('codex', dir, { spawnFn, env: {} }), true, 'instalador abre numa janela');
 }
 
 // --- which program runs ---

@@ -49,7 +49,7 @@ const MAIN_WINDOW_ONLY = new Set([
   'trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports', 'sessions:reveal',
   'lootfilter:apply', 'lootfilter:fetch-update', 'anoints:search',
   'services:login', 'services:logout', 'services:request', 'services:reminder-dismiss', 'services:reminder-rate', 'update:install',
-  'agent:state', 'agent:sign-in', 'agent:sign-out', 'agent:send', 'agent:stop', 'agent:new-chat', 'agent:open-window', 'agent:sync',
+  'agent:state', 'agent:sign-in', 'agent:sign-out', 'agent:send', 'agent:stop', 'agent:new-chat', 'agent:install', 'agent:open-window', 'agent:sync',
 ]);
 
 // IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window.
