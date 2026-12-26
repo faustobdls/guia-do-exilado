@@ -292,7 +292,16 @@ const { AntigravityProvider, SETTINGS } = require(A + 'providers/antigravity.cjs
         if (m.method === 'session/cancel') say({ id: heard.findLast((x) => x.method === 'session/prompt').id, result: { stopReason: 'cancelled' } });
         if (m.method !== 'session/prompt' || script === 'hang') continue;
         if (script === 'fail') return say({ id: m.id, error: { code: 1, message: 'cota' } });
-        say({ id: 'p1', method: 'session/request_permission', params: { sessionId: 's1' } });
+        const ask = (id, toolCall, sessionId = 's1', options = [{ optionId: 'nao', kind: 'reject_once' }, { optionId: 'sempre', kind: 'allow_always' }, { optionId: 'sim', kind: 'allow_once' }]) => say({ id, method: 'session/request_permission', params: { sessionId, toolCall, options } });
+        const tool = (ServerName, ToolName, name = 'call_mcp_tool') => ({ name, rawInput: { ServerName, ToolName } });
+        ask('p1', undefined);
+        for (const n of TOOL_NAMES) ask('ok-' + n, tool('guia', n));
+        ask('p2', tool('outro', 'get_stats'));
+        ask('p3', tool('guia', 'apagar'));
+        ask('p4', tool('guia', 'get_stats', 'run_command'));
+        ask('p5', { name: 'read_file', title: 'get_stats', rawInput: { Path: 'get_stats' } });
+        ask('p6', tool('guia', 'get_stats'), 'outra');
+        ask('p7', tool('guia', 'get_stats'), 's1', [{ optionId: 'sempre', kind: 'allow_always' }]);
         update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'NÃO' } }, 'outra');
         update({ sessionUpdate: 'tool_call', name: 'read_file', args: { Path: 'x' } });
         update({ sessionUpdate: 'tool_call', name: 'call_mcp_tool', args: { ServerName: 'guia', ToolName: 'get_stats' } });
@@ -312,7 +321,9 @@ const { AntigravityProvider, SETTINGS } = require(A + 'providers/antigravity.cjs
   same([await p.send('olha', (e) => events.push(e), [PIC]), events], [{ ok: true }, [{ type: 'tool', name: 'get_stats' }, { type: 'text', text: 'Oi', part: '2' }]], 'agy: resposta');
   same([runs.at(-1).args[0], runs.at(-1).args[2]], ['--settings', 'acp'], 'agy: modo oficial, com as travas');
   await tick();
-  same(heard.find((m) => m.id === 'p1')?.result, { outcome: { outcome: 'cancelled' } }, 'agy: permissão sempre negada');
+  const said = (id) => heard.find((m) => m.id === id)?.result?.outcome;
+  for (const n of TOOL_NAMES) same(said('ok-' + n), { outcome: 'selected', optionId: 'sim' }, 'agy: ferramenta do Guia liberada: ' + n);
+  for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']) same(said(id), { outcome: 'cancelled' }, 'agy: o resto continua negado: ' + id);
   const prompts = () => heard.filter((m) => m.method === 'session/prompt').map((m) => m.params.prompt);
   same(prompts()[0][0], { type: 'image', mimeType: PIC.mime, data: PIC.data }, 'agy: imagem dentro da mensagem');
   const opened = heard.find((m) => m.method === 'session/new').params.mcpServers[0];

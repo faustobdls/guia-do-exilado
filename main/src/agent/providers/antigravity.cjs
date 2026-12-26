@@ -16,6 +16,14 @@ const REQUEST_TIMEOUT_MS = 60_000;
 // The CLI runs every server tool through one of its own; only the game ones are worth telling (the others were denied).
 const gameTool = (call) => [call?.name, call?.title, ...Object.values(call?.args ?? {}), ...Object.values(call?.rawInput ?? {})].find((v) => TOOL_NAMES.includes(v)) ?? '';
 
+// In this mode the CLI asks before every server tool, even the ones allowed in the settings. Only our own tools get a yes, one use at a time.
+function permission({ toolCall, options } = {}) {
+  const { name, rawInput } = toolCall ?? {};
+  const ours = name === 'call_mcp_tool' && rawInput?.ServerName === 'guia' && TOOL_NAMES.includes(rawInput.ToolName);
+  const once = ours && Array.isArray(options) ? options.find((o) => o?.kind === 'allow_once') : null;
+  return { outcome: once ? { outcome: 'selected', optionId: once.optionId } : { outcome: 'cancelled' } };
+}
+
 class AntigravityProvider {
   constructor({ dir, mcp, dlog = () => {}, spawnFn = spawn, env = process.env }) {
     Object.assign(this, { dir, mcp, dlog, spawnFn, env });
@@ -126,8 +134,7 @@ class AntigravityProvider {
       return;
     }
     if (msg.method && msg.id !== undefined) {
-      // Permission for anything outside the game tools: always no.
-      if (msg.method === 'session/request_permission') this.write({ id: msg.id, result: { outcome: { outcome: 'cancelled' } } });
+      if (msg.method === 'session/request_permission') this.write({ id: msg.id, result: permission(msg.params?.sessionId === this.session ? msg.params : {}) });
       else this.write({ id: msg.id, error: { code: -32601, message: 'Not supported' } });
       return;
     }
