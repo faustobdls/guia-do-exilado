@@ -60,10 +60,11 @@ export class ItemInfoState {
 
   readonly verdict = computed(() => {
     const mp = this.mapInfo();
-    if (!mp) return { key: [], wanted: [], rest: [], missing: [], hiddenAvoid: 0, kind: 'good' as const };
+    if (!mp) return { key: [], wanted: [], rest: [], missing: [], lowLevel: 0, hiddenAvoid: 0, kind: 'good' as const };
     return mapVerdict(mp, this.maps.profileNow(), this.prefs(), this.mapSearch());
   });
 
+  readonly minLevel = computed(() => this.prefs().ilvl);
   readonly allWanted = computed(() => this.prefs().all);
 
   readonly tiles = computed(() => {

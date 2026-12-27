@@ -1,4 +1,5 @@
 import type { MapModDef } from '../../parser/map-parser';
+import { itemLevelTerm } from '../stash-search/vendor-regex';
 import { AFFIX_PREFIX_EN, AFFIX_PT, AFFIX_SUFFIX_EN, NAME_FIRST, NAME_PT, NAME_SECOND } from './waystone-names';
 
 export type MapLang = 'en' | 'pt';
@@ -7,6 +8,9 @@ export type MapLang = 'en' | 'pt';
 // Each mod gets the shortest English snippet not found in any other mod or in the lines every waystone has.
 
 export const SEARCH_LIMIT = 250;
+
+// "Item Class: Waystones": every item has an item level, so with one the search says what it is for.
+const WAYSTONE_CLASS: Record<MapLang, string> = { en: 's: way', pt: 'm: pedra' };
 
 const COMMON = [
   'waystone (tier #)',
@@ -270,6 +274,9 @@ export interface MapSearchInput {
   want: string[]; // desired ids (already filtered by "priority only", if that is the case)
   findMode: FindMode;
   mins: Record<string, number>;
+  // Always required; 0 or absent = any.
+  itemLevel?: number;
+  lang?: MapLang;
   useAvoid: boolean;
   useFind: boolean;
 }
@@ -288,6 +295,9 @@ export function buildMapSearch(input: MapSearchInput, tokens: Map<string, string
   const res: MapSearch = { text: '', avoidUsed: [], wantUsed: [], noToken: [], cut: [], minsUsed: [] };
   const terms: string[] = [];
   const total = (extra: string[]) => [...terms, ...extra].filter(Boolean).join(' ').length;
+
+  const lang = input.lang ?? 'en';
+  if (input.itemLevel) terms.push(`"${WAYSTONE_CLASS[lang]}"`, `"${itemLevelTerm(input.itemLevel, lang)}"`);
 
   // Minimums first (they are short and the player chose them one by one).
   if (input.useFind) {

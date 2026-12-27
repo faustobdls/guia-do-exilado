@@ -314,6 +314,9 @@ export function atMost(n: number): string {
   return parts.length === 1 ? parts[0] : `(${parts.join('|')})`;
 }
 
+/** "Item Level: 82" or higher, as every item shows it. */
+export const itemLevelTerm = (min: number, lang: RegexLang): string => (lang === 'pt' ? 'do item: ' : 'm level: ') + atLeast(min);
+
 export interface VendorSelection {
   classes: Set<string>;
   options: Set<string>;
@@ -348,7 +351,7 @@ export function buildVendorRegex(sel: VendorSelection): { terms: string[]; text:
     else modPieces.push(ms);
   }
   if (modPieces.length) terms.push(modPieces.join('|'));
-  if (sel.minItemLevel > 0) terms.push(pt ? `do item: ${atLeast(sel.minItemLevel)}` : `m level: ${atLeast(sel.minItemLevel)}`);
+  if (sel.minItemLevel > 0) terms.push(itemLevelTerm(sel.minItemLevel, lang));
   if (sel.maxReqLevel > 0) terms.push(pt ? `r: n.vel ${atMost(sel.maxReqLevel)}\\b` : `s: level ${atMost(sel.maxReqLevel)}\\b`);
 
   const text = terms.map((t) => `"${t}"`).join(' ');

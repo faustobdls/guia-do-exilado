@@ -3,11 +3,13 @@ import { DataService } from '../background/data.service';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, SelectOption } from '../ui/select.component';
+import { MapInfoService } from './map-info.service';
+import { MAX_ITEM_LEVEL } from './map-verdict';
 import { MapsState } from './maps.state';
 import { TIER_MAX, TIER_MIN } from './waystone-trade';
 import { WaystoneTradeService } from './waystone-trade.service';
 
-// League, tier and price of the Trade search; each screen lays the fields out its own way.
+// League, tier and price of the Trade search, and the item level both searches use; each screen lays the fields out its own way.
 @Component({
   selector: 'app-maps-filters',
   imports: [TPipe, IconComponent, SelectComponent],
@@ -17,11 +19,13 @@ import { WaystoneTradeService } from './waystone-trade.service';
 })
 export class MapsFiltersComponent {
   protected readonly state = inject(MapsState);
+  protected readonly maps = inject(MapInfoService);
   protected readonly trade = inject(WaystoneTradeService);
   private readonly data = inject(DataService);
 
   protected readonly tierMin = TIER_MIN;
   protected readonly tierMax = TIER_MAX;
+  protected readonly levelMax = MAX_ITEM_LEVEL;
 
   constructor() {
     void this.trade.load();
@@ -53,6 +57,11 @@ export class MapsFiltersComponent {
     if (key === 'tierMin') this.trade.patchFilters({ tierMin: v, tierMax: Math.max(v, f.tierMax) });
     else this.trade.patchFilters({ tierMax: v, tierMin: Math.min(v, f.tierMin) });
     el.value = String(v);
+  }
+
+  protected setLevel(el: HTMLInputElement): void {
+    this.maps.setSearchPrefs({ ilvl: Number(el.value) });
+    el.value = String(this.maps.searchPrefs().ilvl || '');
   }
 
   protected setPriceMax(el: HTMLInputElement): void {

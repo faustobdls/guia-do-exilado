@@ -12,7 +12,7 @@ export interface ModSelection {
   rarity: string[];
   mods: Record<string, number>;
   mode: ModMode;
-  // Tablets: uses remaining; bases: item level; 0 = off.
+  // Uses remaining is only for tablets; 0 = off.
   minUses: number;
   minItemLevel: number;
   // Bases: every equipment modifier can be picked, not only the class's.

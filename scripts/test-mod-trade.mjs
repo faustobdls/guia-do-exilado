@@ -112,6 +112,14 @@ test('usos restantes vão para o trade (pseudo do site), com ou sem tipo', () =>
   assert.equal(buildModTradeQuery('relic', sel({ minUses: 10 }), { data: relic, stats: new Map() }).query.query.stats, undefined);
 });
 
+test('nível do item mínimo vai para o trade em tábuas e relíquias', () => {
+  for (const [kind, data] of [['tablet', tablet], ['relic', relic]]) {
+    const f = (o) => buildModTradeQuery(kind, sel(o), { data, stats: new Map() }).query.query.filters.type_filters.filters;
+    assert.deepEqual(f({ minItemLevel: 80 }).ilvl, { min: 80 }, kind);
+    assert.equal(f({}).ilvl, undefined, kind);
+  }
+});
+
 test('raridade: uma vai como está; duas ou três viram "não única"', () => {
   assert.deepEqual(inner({ rarity: ['rare'] }).filters.type_filters.filters.rarity, { option: 'rare' });
   assert.deepEqual(inner({ rarity: ['rare', 'magic'] }).filters.type_filters.filters.rarity, { option: 'nonunique' });

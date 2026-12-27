@@ -36,6 +36,13 @@
     </section>
   }
 
+  @if (v.lowLevel) {
+    <section class="sec miss">
+      <h5>{{ 'map.v.missing' | t }}</h5>
+      <div class="row"><span class="lb">{{ 'map.v.ilvl' | t: { n: state.minLevel(), have: v.lowLevel } }}</span></div>
+    </section>
+  }
+
   @if (v.missing.length) {
     <section class="sec miss">
       <h5>{{ (state.allWanted() || v.missing.length === 1 ? 'map.v.missing' : 'map.v.missingAny') | t }}</h5>

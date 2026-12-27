@@ -431,7 +431,7 @@ export interface AppConfig {
     farmProfile: string;
     farmProfiles: Record<string, { interest: Record<string, number>; mins: Record<string, number> }>;
     // Maps search options, also read by the item card window.
-    search?: Partial<{ all: boolean; round: boolean }>;
+    search?: Partial<{ all: boolean; round: boolean; ilvl: number }>;
   };
   regex: {
     saved: SavedString[];

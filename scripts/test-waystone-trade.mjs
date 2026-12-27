@@ -79,6 +79,8 @@ test('só tier: min > 1 e max < 16', () => {
   assert.deepEqual(filtersOf({ tierMin: 15, tierMax: 16 }).map_filters, { disabled: false, filters: { map_tier: { min: 15 } } });
   assert.deepEqual(filtersOf({ tierMin: 1, tierMax: 10 }).map_filters.filters, { map_tier: { max: 10 } });
   assert.equal(filtersOf({ tierMin: 1, tierMax: 16 }).map_filters, undefined);
+  assert.deepEqual(filtersOf({ ilvlMin: 81 }).type_filters.filters, { category: { option: 'map.waystone' }, ilvl: { min: 81 } });
+  assert.equal(filtersOf({ ilvlMin: 0 }).type_filters.filters.ilvl, undefined);
 });
 
 test('propriedades só com valor > 0', () => {

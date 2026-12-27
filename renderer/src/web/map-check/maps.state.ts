@@ -105,6 +105,7 @@ export class MapsState {
     const parts = [
       this.avoided().length ? this.profileLabel(this.activeProfile('avoid')) : '',
       this.wanted().length ? this.activeProfile('want') : '',
+      this.maps.searchPrefs().ilvl ? this.i18n.t('rxl.chip.ilvl', { n: this.maps.searchPrefs().ilvl }) : '',
     ];
     return parts.filter(Boolean).join(' · ').slice(0, MAX_NAME);
   });

@@ -23,6 +23,7 @@ export interface MapModHit {
 export interface MapInfo {
   name: string;
   tier?: number;
+  itemLevel?: number;
   summary: { value: string; prop: string; ok?: boolean }[];
   mods: MapModHit[];
   // Every mod found, hidden ones included (the search still sees them).

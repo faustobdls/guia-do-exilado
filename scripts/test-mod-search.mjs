@@ -171,6 +171,18 @@ test('usos: mínimo 1 não corta a tábua de 1 uso (singular no jogo); mínimo 2
   assert.equal(stashMatches(search(sel({ minUses: 9 }), 'pt').text, PT_8_USES), false);
 });
 
+test('nível do item mínimo: tábuas e relíquias, nos dois idiomas', () => {
+  assert.equal(stashMatches(search(sel({ minItemLevel: 81 })).text, ABYSS_1_USE), false);
+  assert.ok(stashMatches(search(sel({ minItemLevel: 80 })).text, ABYSS_1_USE));
+  assert.ok(stashMatches(search(sel({ minItemLevel: 81, minUses: 10 })).text, RITUAL_10_USES));
+  assert.equal(stashMatches(search(sel({ minItemLevel: 81 })).text, WAYSTONE), false, 'só tábuas');
+  const pt = search(sel({ minItemLevel: 80 }), 'pt').text;
+  assert.ok(stashMatches(pt, PT_8_USES + '\nNível do Item: 80'));
+  assert.equal(stashMatches(pt, PT_8_USES + '\nNível do Item: 79'), false);
+  const relic = JSON.parse(fs.readFileSync(new URL('../renderer/public/data/regex/relic.json', import.meta.url), 'utf8'));
+  assert.equal(selectionSearch({ kind: 'relic', sel: sel({ minItemLevel: 80 }), data: relic, tokens: modTokens(relic, 'en'), lang: 'en' }).text, '"s: rel" "m level: (8\\d|9\\d)"');
+});
+
 test('sem tipo marcado, a busca só pega tábuas (não a pedra-guia rara com os mesmos dizeres)', () => {
   const tokens = modTokens(tablet, 'en');
   for (const p of [{ rarity: ['rare'] }, { mods: { [EFF]: 0 } }, { mods: { [EFF]: 10 } }, { mods: { [XP]: 0 }, mode: 'any' }, { minUses: 1 }]) {

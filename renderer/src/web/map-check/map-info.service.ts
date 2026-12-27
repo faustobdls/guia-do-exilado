@@ -6,11 +6,13 @@ import type { ParsedItem } from '../../parser/item-parser';
 import type { MapInfo } from '../../parser/map-parser';
 import { MAP_MOD_DEFAULT_RANKS, MAP_MOD_LABELS } from './map-mods-pt';
 import { MAP_PROPS, MapSearch, buildMapTokens } from './map-regex';
-import { AVOID_RANK, DEFAULT_SEARCH_PREFS, MapMark, MapProfile, MapSearchPrefs, WANT_STARS, inSearch, markOf, rateMap, searchFor } from './map-verdict';
+import { AVOID_RANK, DEFAULT_SEARCH_PREFS, MAX_ITEM_LEVEL, MapMark, MapProfile, MapSearchPrefs, WANT_STARS, inSearch, markOf, rateMap, searchFor } from './map-verdict';
 
 const RANK_COUNT = 5;
 
 const DEFAULT_RISK_PROFILE = 'Padrão';
+
+const levelOf = (v: unknown): number => Math.max(0, Math.min(MAX_ITEM_LEVEL, Math.floor(Number(v)) || 0));
 
 @Injectable({ providedIn: 'root' })
 export class MapInfoService {
@@ -214,11 +216,12 @@ export class MapInfoService {
   // Kept in the config because the Waystone card is another window and must judge the same way.
   readonly searchPrefs = computed<MapSearchPrefs>(() => {
     const s = this.cfg.config().mapInfo.search;
-    return { all: s?.all ?? DEFAULT_SEARCH_PREFS.all, round: s?.round ?? DEFAULT_SEARCH_PREFS.round };
+    return { all: s?.all ?? DEFAULT_SEARCH_PREFS.all, round: s?.round ?? DEFAULT_SEARCH_PREFS.round, ilvl: levelOf(s?.ilvl) };
   });
 
   setSearchPrefs(p: Partial<MapSearchPrefs>): void {
     const search = { ...this.searchPrefs(), ...p };
+    search.ilvl = levelOf(search.ilvl);
     this.cfg.update((c) => ({ ...c, mapInfo: { ...c.mapInfo, search } }));
   }
 

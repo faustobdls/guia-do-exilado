@@ -45,7 +45,7 @@ export class ItemVerdictComponent {
     if (v.key.length) return this.i18n.t(this.plural('map.v.why', v.key.length), { n: v.key.length });
     if (v.kind === 'unid') return this.i18n.t('map.v.whyUnid');
     if (v.hiddenAvoid) return '';
-    return this.i18n.t(v.missing.length ? 'map.v.whyMiss' : 'map.v.whyNone');
+    return this.i18n.t(v.missing.length || v.lowLevel ? 'map.v.whyMiss' : 'map.v.whyNone');
   });
 
   protected wayName(): string {

@@ -2,10 +2,12 @@
 import { BASE_CLASSES } from './base-classes';
 import { type ModLang, type ModSearch, type ModTokens, type RegexBase, type RegexModData, type StatLine, buildModSearch, hasMin, numberAtLeast, statLines } from './mod-regex';
 import type { ModKind, ModSelection } from './mod-selection';
-import { VENDOR_GROUPS, type VendorOption, optPattern } from './vendor-regex';
+import { VENDOR_GROUPS, type VendorOption, itemLevelTerm, optPattern } from './vendor-regex';
 
 // "Item Class: Tablet" / "Classe do Item: Tábua": with no type chosen, mods alone also hit other items.
 const TABLET_CLASS: Record<ModLang, string> = { en: 's: tab', pt: 'm: t.bua' };
+// Relic mods are only on relics; the item level is on everything.
+const RELIC_CLASS: Record<ModLang, string> = { en: 's: rel', pt: 'm: rel' };
 
 export const MOD_RARITIES: Record<ModKind, string[]> = { tablet: ['rare', 'magic', 'normal'], relic: [], base: ['rare', 'magic', 'normal'] };
 
@@ -60,6 +62,7 @@ export function selectionSearch(i: SelectionSearchInput): ModSearch {
   const bases = chosenBases(data, sel);
   if (bases.length) required.push(bases.map((b) => tokens.base(b.en)).join('|'));
   else if (kind === 'tablet') required.push(TABLET_CLASS[lang]);
+  else if (kind === 'relic' && sel.minItemLevel > 0) required.push(RELIC_CLASS[lang]);
   // A base token is only unique inside its class ("gold" is also in other items), so the class always goes along.
   if (kind === 'base') {
     const cls = BASE_CLASSES.find((c) => c.id === sel.cls);
@@ -68,7 +71,7 @@ export function selectionSearch(i: SelectionSearchInput): ModSearch {
   required.push(rarityOptions(kind).filter((r) => sel.rarity.includes(r.id)).map((r) => optPattern(r, lang)).join('|'));
   // Every tablet has at least 1 use, and 1 is singular in the game ("1 use remaining", "Resta 1 utilização").
   if (kind === 'tablet' && sel.minUses > 1) required.push(lang === 'pt' ? `restam ${numberAtLeast(sel.minUses)} util` : `${numberAtLeast(sel.minUses)} uses rem`);
-  if (kind === 'base' && sel.minItemLevel > 0) required.push(`${lang === 'pt' ? 'do item: ' : 'm level: '}${numberAtLeast(sel.minItemLevel)}`);
+  if (sel.minItemLevel > 0) required.push(itemLevelTerm(sel.minItemLevel, lang));
   const possible = possibleLines(data, sel, i.all);
   const byKey = new Map(possible.map((l) => [l.key, l]));
   // Pick order (insertion order of `mods`) decides what is cut first past the limit.

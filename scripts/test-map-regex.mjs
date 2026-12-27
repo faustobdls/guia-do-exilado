@@ -68,6 +68,9 @@ function shown(block) {
     );
 }
 
+// The class line, which the searches with an item level also use.
+const withClass = (lines) => [...lines, 'Item Class: Waystones'];
+
 const escape = (s) => s.replace(/[.*+?()[\]\\|^$]/g, '\\$&');
 // A mod line with numbers must be the whole line; one without numbers may be part of it.
 const lineOf = (p) => (p.includes('#') ? new RegExp('^' + escape(p).replace(/#%?/g, '[-+]?\\d+%?') + '$', 'i') : new RegExp(escape(p), 'i'));
@@ -267,6 +270,8 @@ for (const round of [false, true])
     [profile({ interest: { '051': 3, 'p-pack': 3, '044': 2 }, mins: { pack: 8 } }), D],
     [profile({ interest: { '051': 3, 'p-pack': 3, '044': 2 }, mins: { pack: 8 } }), { ...D, all: true }],
     [profile({ ranks: { '044': 4, '032': 3, '029': 2 }, interest: { '058': 2 } }), D],
+    [none, { ...D, ilvl: 80 }],
+    [profile({ interest: { 'p-rarity': 1 }, mins: { rarity: 37 } }), { ...D, ilvl: 81 }],
     // The same mod wanted in one profile and avoided in the other.
     [profile({ ranks: { '044': 2, '032': 4 }, interest: { '044': 3, '032': 1, '058': 1 } }), { ...D, all: true }],
   ];
@@ -275,12 +280,29 @@ for (const round of [false, true])
     const avoidOnly = searchFor(appDefs, avoidPart(p), o, tokens, 'en').text;
     for (const raw of copied) {
       const { v } = card(raw, p, o);
-      const lines = shown(raw);
-      check(gameShows(findOnly, lines) === !v.missing.length, `card × busca (procurar ${findOnly}): "${lines[0]}" falta [${v.missing.map((m) => m.id)}]`);
+      const lines = withClass(shown(raw));
+      check(gameShows(findOnly, lines) === !(v.missing.length || v.lowLevel), `card × busca (procurar ${findOnly}): "${lines[0]}" falta [${v.missing.map((m) => m.id)}]`);
       const avoided = v.key.some((m) => m.id !== '000');
-      check(gameShows(avoidOnly, lines) === !avoided, `card × busca (evitar ${avoidOnly}): "${lines[0]}"`);
+      check(gameShows(avoidOnly, lines) === !(avoided || v.lowLevel), `card × busca (evitar ${avoidOnly}): "${lines[0]}"`);
     }
   }
+
+  // Item level: every copied waystone against each minimum, in the search and on the card.
+  const levels = copied.map((b) => Number(/^Item Level: (\d+)/m.exec(b)?.[1]));
+  check(new Set(levels).size > 1 && levels.every(Boolean), `níveis das cópias: ${[...new Set(levels)]}`);
+  for (const ilvl of [1, 9, 10, 75, 79, 80, 81, 82, 90, 99]) {
+    const o = { ...D, ilvl };
+    const text = searchFor(appDefs, wantPart(none), o, tokens, 'en').text;
+    copied.forEach((raw, i) => {
+      check(gameShows(text, withClass(shown(raw))) === levels[i] >= ilvl, `ilvl ${ilvl} (${text}) erra em "${shown(raw)[0]}" (${levels[i]})`);
+      const { v } = card(raw, none, o);
+      check(v.lowLevel === (levels[i] < ilvl ? levels[i] : 0) && (v.kind !== 'good' || levels[i] >= ilvl), `ilvl ${ilvl}: card de ${levels[i]} (${v.kind}, ${v.lowLevel})`);
+    });
+    check(!gameShows(text, ['Item Class: Rings', 'Item Level: 99']), `ilvl ${ilvl}: só mapas`);
+    const pt = searchFor(appDefs, wantPart(none), o, tokens, 'pt').text;
+    for (const n of [ilvl - 1, ilvl, 99]) check(gameShows(pt, ['Classe do Item: Pedras-guia', 'Nível dos Monstros: 99', `Nível do Item: ${n}`]) === n >= ilvl, `ilvl PT ${ilvl} (${pt}) erra em ${n}`);
+  }
+  check(!searchFor(appDefs, wantPart(none), D, tokens, 'en').text, 'sem ilvl nem marcas não há busca');
 
   // Every mark counts, whatever the level it was saved with, and avoiding wins over wanting.
   const marks = profile({ ranks: { '048': 2, '047': 3, '057': 4, '049': 1 }, interest: { '057': 3, '058': 1, 'p-pack': 2 } });

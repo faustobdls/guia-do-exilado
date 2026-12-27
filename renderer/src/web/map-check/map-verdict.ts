@@ -13,9 +13,13 @@ export const WANT_STARS = 3;
 export interface MapSearchPrefs {
   all: boolean;
   round: boolean;
+  // Minimum item level; 0 = any.
+  ilvl: number;
 }
 
-export const DEFAULT_SEARCH_PREFS: MapSearchPrefs = { all: false, round: false };
+export const MAX_ITEM_LEVEL = 99;
+
+export const DEFAULT_SEARCH_PREFS: MapSearchPrefs = { all: false, round: false, ilvl: 0 };
 
 export interface MapProfile {
   rank(id: string): number;
@@ -41,6 +45,8 @@ export interface MapVerdict {
   wanted: MapModHit[];
   rest: MapModHit[];
   missing: MissingWant[];
+  // The item level, when it is below the minimum.
+  lowLevel: number;
   // Mods to avoid that the eye keeps off the card.
   hiddenAvoid: number;
   kind: MapVerdictKind;
@@ -97,11 +103,12 @@ export function searchFor(defs: MapModDef[], p: MapProfile, o: MapSearchPrefs, t
     const prop = MAP_PROPS.find((x) => x.key === pm.key);
     if (prop) withProps.set(pm.id, (lang === 'pt' ? prop.ptPrefix : prop.prefix) + atLeastNum(Math.max(1, p.mins[pm.key] ?? 0), !!o.round) + '%');
   }
-  return buildMapSearch({ avoid, want, findMode: o.all ? 'all' : 'any', mins: {}, useAvoid: true, useFind: true }, withProps);
+  return buildMapSearch({ avoid, want, findMode: o.all ? 'all' : 'any', mins: {}, itemLevel: o.ilvl, lang, useAvoid: true, useFind: true }, withProps);
 }
 
 export function rateMap(item: ParsedItem, defs: MapModDef[], p: MapProfile, round: boolean): MapInfo {
   const info = parseMap(item, defs, (id) => p.rank(id), (id) => p.hidden(id), (id) => p.label(id));
+  info.itemLevel = item.itemLevel;
   for (const m of info.mods) m.interest = p.interest(m.id);
   // Starred properties that reach the minimum count as desired mods.
   for (const sm of info.summary) {
@@ -139,10 +146,11 @@ export function mapVerdict(mp: MapInfo, p: MapProfile, o: MapSearchPrefs, search
   const wanted = mp.mods.filter((m) => (m.interest ?? 0) > 0 && m.rank < DANGER_RANK).sort((x, y) => (y.interest ?? 0) - (x.interest ?? 0));
   const rest = mp.mods.filter((m) => m.rank > 0 && m.rank < DANGER_RANK && !(m.interest ?? 0));
   const missing = mp.unidentified ? [] : missingWants(mp, p, o, search.wantUsed);
+  const lowLevel = mp.itemLevel && mp.itemLevel < o.ilvl ? mp.itemLevel : 0;
   const found = mp.unknown.length ? [...mp.ids, UNKNOWN_ID] : mp.ids;
   const hiddenAvoid = found.filter((id) => p.hidden(id) && p.rank(id) >= DANGER_RANK).length;
-  const calm: MapVerdictKind = mp.unidentified ? 'unid' : hiddenAvoid ? 'hid' : missing.length ? 'miss' : 'good';
-  return { key, wanted, rest, missing, hiddenAvoid, kind: key.length ? RISK_BY_COUNT[Math.min(key.length, RISK_BY_COUNT.length) - 1] : calm };
+  const calm: MapVerdictKind = mp.unidentified ? 'unid' : hiddenAvoid ? 'hid' : missing.length || lowLevel ? 'miss' : 'good';
+  return { key, wanted, rest, missing, lowLevel, hiddenAvoid, kind: key.length ? RISK_BY_COUNT[Math.min(key.length, RISK_BY_COUNT.length) - 1] : calm };
 }
 
 const TILES: { key: string; props: string[]; term: string }[] = [

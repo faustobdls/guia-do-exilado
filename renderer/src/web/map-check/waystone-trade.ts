@@ -16,6 +16,7 @@ type ListingStatus = 'securable' | 'available' | 'online' | 'any';
 export interface WaystoneTradeOptions {
   tierMin?: number;
   tierMax?: number;
+  ilvlMin?: number;
   rarity?: WaystoneRarity;
   corrupted?: CorruptedState;
   delirious?: FlagState;
@@ -55,6 +56,7 @@ export function buildWaystoneTradeQuery(o: WaystoneTradeOptions = {}): Record<st
 
   const typeFilters: Record<string, unknown> = { category: { option: 'map.waystone' } };
   if (o.rarity && o.rarity !== 'any') typeFilters['rarity'] = { option: o.rarity };
+  if (positive(o.ilvlMin)) typeFilters['ilvl'] = { min: Math.floor(o.ilvlMin) };
   filters['type_filters'] = { disabled: false, filters: typeFilters };
 
   const mapFilters: Record<string, Range> = {};

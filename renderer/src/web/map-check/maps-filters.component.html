@@ -10,6 +10,10 @@
     <input class="tier" type="number" [min]="tierMin" [max]="tierMax" [value]="f.tierMax" (change)="setTier('tierMax', $any($event.target))" [attr.aria-label]="('mp.t.tier' | t) + ' ' + ('mp.t.max' | t)" />
   </div>
 </div>
+<label class="f">
+  <span>{{ 'mp.ilvl' | t }}</span>
+  <span class="pair"><input class="price" type="number" min="0" [max]="levelMax" placeholder="—" [title]="'mp.ilvl.d' | t" [value]="maps.searchPrefs().ilvl || ''" (change)="setLevel($any($event.target))" /></span>
+</label>
 <div class="f" role="group" [attr.aria-label]="'rxb.priceMax' | t">
   <span>{{ 'rxb.priceMax' | t }}</span>
   <div class="pair">

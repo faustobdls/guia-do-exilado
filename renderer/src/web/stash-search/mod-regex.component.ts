@@ -315,9 +315,8 @@ export class ModRegexComponent {
 
   protected readonly numbers = computed<PanelNumber[]>(() => {
     const s = this.sel();
-    if (this.kind() === 'tablet') return [{ id: 'uses', label: this.i18n.t('regex.mod.uses'), value: s.minUses, max: MAX_USES }];
-    if (this.kind() === 'base') return [{ id: 'ilvl', label: this.i18n.t('regex.vendor.minIlvl'), value: s.minItemLevel, max: MAX_LEVEL }];
-    return [];
+    const ilvl: PanelNumber = { id: 'ilvl', label: this.i18n.t('regex.vendor.minIlvl'), value: s.minItemLevel, max: MAX_LEVEL };
+    return this.kind() === 'tablet' ? [{ id: 'uses', label: this.i18n.t('regex.mod.uses'), value: s.minUses, max: MAX_USES }, ilvl] : [ilvl];
   });
 
   protected setNumber(e: PanelNumberChange): void {

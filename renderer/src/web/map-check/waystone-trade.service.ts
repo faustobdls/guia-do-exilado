@@ -168,6 +168,7 @@ export class WaystoneTradeService {
     const opts: WaystoneTradeOptions = {
       tierMin: f.tierMin,
       tierMax: f.tierMax,
+      ilvlMin: o.ilvl,
       rarity: f.rarity,
       corrupted: f.corrupted,
       delirious: f.delirious,
