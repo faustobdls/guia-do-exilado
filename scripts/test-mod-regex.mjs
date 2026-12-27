@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 
 // The app imports TypeScript files without extension.
 registerHooks({
-  resolve: (spec, ctx, next) => (spec.startsWith('./') && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
+  resolve: (spec, ctx, next) => (/^\.\.?\//.test(spec) && !path.extname(spec) && ctx.parentURL?.endsWith('.ts') ? next(spec + '.ts', ctx) : next(spec, ctx)),
 });
 const { statLines, modTokens, numberAtLeast, hasMin, mergeModData } = await import('../renderer/src/web/stash-search/mod-regex.ts');
 const { BASE_CLASS_IDS } = await import('../renderer/src/web/stash-search/base-classes.ts');
